@@ -259,12 +259,11 @@ export default function PerfilPage({ inicial }: { inicial?: PerfilPublico | null
       // pegava os 60 mais antigos e congelava o gráfico no passado.
       // Com "ocultar valores" a serie nem e buscada: o grafico ja nao era
       // desenhado, mas os 60 pontos em reais chegavam ao navegador.
+      // 29/11/2026: a leitura direta da tabela era aberta a qualquer pessoa (policy
+      // using true). Agora a serie vem da RPC, que ja devolve os 60 mais recentes em
+      // ordem decrescente e respeita perfil privado e "ocultar valores" no servidor.
       const { data: history } = ocultar ? { data: [] } : await supabase
-        .from('portfolio_history')
-        .select('valor, recorded_at')
-        .eq('user_id', uid)
-        .order('recorded_at', { ascending: false })
-        .limit(60)
+        .rpc('perfil_portfolio_historico', { p_user_id: uid, p_limite: 60 })
       setPortfolioHistory((history || []).reverse())
 
       // Progresso por set
