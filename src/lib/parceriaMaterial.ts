@@ -14,9 +14,9 @@
 // antes do pedido ele tiraria a pessoa do cadastro.
 
 export const APRESENTACAO_PARCERIA = {
-  url: 'https://hvkcwfcvizrvhkerupfc.supabase.co/storage/v1/object/public/parceria-material/bynx-parceiros-2026-10.pdf',
-  capa: 'https://hvkcwfcvizrvhkerupfc.supabase.co/storage/v1/object/public/parceria-material/capa-2026-10.jpg',
-  tamanho: '5 MB',
+  url: 'https://hvkcwfcvizrvhkerupfc.supabase.co/storage/v1/object/public/parceria-material/bynx-parceiros-2026-11.pdf',
+  capa: 'https://hvkcwfcvizrvhkerupfc.supabase.co/storage/v1/object/public/parceria-material/capa-2026-11.jpg',
+  tamanho: '3 MB',
   paginas: 9,
-  versao: 'out/2026',
+  versao: 'nov/2026',
 } as const
