@@ -121,13 +121,20 @@ export function destinoDoAviso(n: AvisoCru): string | null {
  * segue no sino; o erro contrario (informativo na fila) faria "Precisa de voce" perder o sentido.
  */
 const AVISO_PEDE_ACAO = [
-  'endereco', 'orcamento', 'enviar a sua carta', 'expirar', 'pagamento', 'prazo do seu pedido', 'venceu',
+  'endereco', 'seu orcamento chegou', 'enviar a sua carta', 'prestes a expirar', 'concluir o pagamento',
   'cnpj', 'saldo baixo', 'plano pro termina', 'ninguem consegue comprar', 'falta um passo',
 ]
+/** Avisos que valem ate a pessoa resolver (um cadastro incompleto nao "vence"). Os demais so entram ate 30 dias. */
+const AVISO_PERSISTENTE = ['endereco', 'cnpj', 'falta um passo', 'ninguem consegue comprar']
+const JANELA_FILA_MS = 30 * 86_400_000
 const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 export const avisoPedeAcao = (titulo: string | null) => {
   const t = semAcento(titulo || '')
   return AVISO_PEDE_ACAO.some(p => t.includes(p))
+}
+const avisoPersistente = (titulo: string | null) => {
+  const t = semAcento(titulo || '')
+  return AVISO_PERSISTENTE.some(p => t.includes(p))
 }
 
 /**
@@ -135,11 +142,13 @@ export const avisoPedeAcao = (titulo: string | null) => {
  * recente de cada grupo manda o destino e o texto). Grupo sem nenhum aviso com destino fica de fora: linha
  * que nao leva a lugar nenhum e ruido. `avisos` vem do mais novo para o mais antigo.
  */
-export function montarFila(avisos: AvisoCru[]): ItemFila[] {
+export function montarFila(avisos: AvisoCru[], agora: number = Date.now()): ItemFila[] {
   const grupos = new Map<string, AvisoCru[]>()
   for (const n of avisos) {
     if (!(TIPOS_ACAO as readonly string[]).includes(n.type)) continue
     if (n.type === 'aviso' && !avisoPedeAcao(n.title)) continue
+    // Aviso velho que nao persiste deixa de ser "precisa de voce": segue no sino, mas a fila fala do que esta vivo.
+    if (agora - new Date(n.created_at).getTime() > JANELA_FILA_MS && !(n.type === 'aviso' && avisoPersistente(n.title))) continue
     const chave = n.type === 'aviso' ? `aviso|${n.title}` : n.type
     const arr = grupos.get(chave) || []
     arr.push(n)
