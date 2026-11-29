@@ -117,7 +117,7 @@ function ProAtivadoContent() {
           color: 'rgba(255,255,255,0.6)', fontWeight: 600, fontSize: 14,
           padding: '13px 32px', borderRadius: 12,
           textDecoration: 'none',
-        }}>Ver Dashboard</Link>
+        }}>Ir para o início</Link>
       </div>
     </div>
   )

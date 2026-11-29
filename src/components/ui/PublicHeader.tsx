@@ -345,7 +345,7 @@ export default function PublicHeader({ landingScrollTargets }: Props = {}) {
                 onClick={() => router.push('/dashboard-financeiro')}
                 style={S.ctaPrimary}
               >
-                Meu Dashboard
+                Meu Início
               </button>
             ) : (
               <button
@@ -370,7 +370,7 @@ export default function PublicHeader({ landingScrollTargets }: Props = {}) {
                 onClick={() => router.push('/dashboard-financeiro')}
                 style={S.ctaPrimaryMobile}
               >
-                Dashboard
+                Início
               </button>
             ) : (
               <button
