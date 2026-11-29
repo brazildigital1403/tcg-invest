@@ -114,30 +114,51 @@ export function destinoDoAviso(n: AvisoCru): string | null {
 }
 
 /**
- * Agrupa por tipo (o mais recente de cada grupo manda o destino e o texto).
- * Grupo sem nenhum aviso com destino fica de fora: linha que nao leva a lugar
- * nenhum e ruido. `avisos` vem do mais novo para o mais antigo.
+ * O tipo `aviso` e um saco de gatos (medido em 29/11: 201 "Complete o seu endereco", orcamento, pagamento,
+ * prazo... junto de "Seu post recebeu apoio", "O mes da sua loja", "Estorno registrado"). So entram na fila
+ * os `aviso` cujo titulo pede acao; o resto continua no sino. Lista de PADROES de titulo (sem acento, em
+ * minusculas), conservadora de proposito: titulo novo que peca acao nao aparece ate ser incluido aqui, mas
+ * segue no sino; o erro contrario (informativo na fila) faria "Precisa de voce" perder o sentido.
+ */
+const AVISO_PEDE_ACAO = [
+  'endereco', 'orcamento', 'enviar a sua carta', 'expirar', 'pagamento', 'prazo do seu pedido', 'venceu',
+  'cnpj', 'saldo baixo', 'plano pro termina', 'ninguem consegue comprar', 'falta um passo',
+]
+const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+export const avisoPedeAcao = (titulo: string | null) => {
+  const t = semAcento(titulo || '')
+  return AVISO_PEDE_ACAO.some(p => t.includes(p))
+}
+
+/**
+ * Agrupa: `aviso` por TITULO (cada titulo e uma coisa diferente a fazer), os demais tipos por tipo (o mais
+ * recente de cada grupo manda o destino e o texto). Grupo sem nenhum aviso com destino fica de fora: linha
+ * que nao leva a lugar nenhum e ruido. `avisos` vem do mais novo para o mais antigo.
  */
 export function montarFila(avisos: AvisoCru[]): ItemFila[] {
   const grupos = new Map<string, AvisoCru[]>()
   for (const n of avisos) {
     if (!(TIPOS_ACAO as readonly string[]).includes(n.type)) continue
-    const arr = grupos.get(n.type) || []
+    if (n.type === 'aviso' && !avisoPedeAcao(n.title)) continue
+    const chave = n.type === 'aviso' ? `aviso|${n.title}` : n.type
+    const arr = grupos.get(chave) || []
     arr.push(n)
-    grupos.set(n.type, arr)
+    grupos.set(chave, arr)
   }
   const itens: ItemFila[] = []
-  for (const [tipo, lista] of grupos) {
+  for (const [chave, lista] of grupos) {
     const comLink = lista.find(n => destinoDoAviso(n))
     if (!comLink) continue
-    const href = destinoDoAviso(comLink)!
+    const tipo = comLink.type
     const contagem = lista.length
+    // Aviso: o proprio titulo ja diz o que fazer, repetido ou nao. Demais tipos: titulo no singular, ou "N coisas" no plural.
+    const proprio = tipo === 'aviso' || contagem === 1
     itens.push({
-      chave: tipo,
+      chave,
       tipo,
-      titulo: contagem === 1 ? (comLink.title || PLURAL[tipo]) : `${contagem} ${PLURAL[tipo] || 'avisos novos'}`,
-      texto: contagem === 1 ? (comLink.message || null) : (comLink.title || null),
-      href,
+      titulo: proprio ? (comLink.title || PLURAL[tipo]) : `${contagem} ${PLURAL[tipo] || 'avisos novos'}`,
+      texto: proprio ? (comLink.message || null) : (comLink.title || null),
+      href: destinoDoAviso(comLink)!,
       ids: lista.map(n => n.id),
       contagem,
     })
