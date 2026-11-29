@@ -28,12 +28,13 @@ import AvisoRecebimentoPessoa from '@/components/marketplace/AvisoRecebimentoPes
 import { resolvePlan } from '@/lib/plan'
 import { ENFORCEMENT_ATIVO } from '@/lib/checkCardLimit'
 import {
-  primeiroNome, pontoBase, variacaoSete, montarFila, setsEmAndamento, faixaDeCartas,
-  type PontoSerie, type AvisoCru, type ItemFila, type SetTicar,
+  primeiroNome, pontoBase, variacaoSete, montarFila, setsEmAndamento, faixaDeCartas, cartasComArte,
+  type PontoSerie, type AvisoCru, type ItemFila, type SetTicar, type Mover,
 } from '@/lib/home'
+import type { CartaLeque } from '@/components/home/Leque'
 import { HOME_CSS } from '@/components/home/homeCss'
 import {
-  HomeCtx, Saudacao, Acoes, Faixa, Fila, ProximoPasso, LimiteFree, ContinuarTicando, Ferramentas, Servicos, Rodape,
+  HomeCtx, Saudacao, Acoes, Faixa, Fila, BoasVindas, LimiteFree, ContinuarTicando, Ferramentas, Servicos, Rodape,
 } from '@/components/home/HomeBlocos'
 import { EmMovimento, MetaProxima, ClubCard, BlogCard, HistoricoBloco } from '@/components/home/HomeLazy'
 
@@ -49,6 +50,10 @@ type Dados = {
   avisos: AvisoCru[]
   sets: SetTicar[]
   cartasNovasNaJanela: number
+  /** As 5 cartas mais recentes do usuario com arte (leque da faixa). */
+  leque: CartaLeque[]
+  /** Cartas do Mercado Brasileiro, lidas ja na abertura so para o usuario novo (leque das boas-vindas). */
+  movers: Mover[] | null
 }
 
 export default function InicioPage() {
@@ -68,12 +73,14 @@ export default function InicioPage() {
     if (!uid) { window.location.href = '/login'; return }
     setUserId(uid)
 
-    const [u, c, h, n, s] = await Promise.all([
+    const [u, c, h, n, s, lq] = await Promise.all([
       supabase.from('users').select('name, is_pro, plano, pro_expira_em, trial_expires_at').eq('id', uid).maybeSingle(),
       supabase.from('user_cards').select('id', { count: 'exact', head: true }).eq('user_id', uid),
-      supabase.from('portfolio_history').select('valor, recorded_at').eq('user_id', uid).order('recorded_at', { ascending: false }).limit(35),
+      supabase.from('portfolio_history').select('valor, recorded_at').eq('user_id', uid).order('recorded_at', { ascending: false }).limit(95),
       supabase.from('notifications').select('id, type, title, message, created_at, data').eq('user_id', uid).eq('read', false).order('created_at', { ascending: false }).limit(20),
       supabase.rpc('colecao_meus_sets', { p_limite: 8 }),
+      // Leque da faixa: as 5 cartas mais recentes com arte (limite 12 para sobrar depois de tirar arte repetida).
+      supabase.from('user_cards').select('card_image, card_name').eq('user_id', uid).not('card_image', 'is', null).order('created_at', { ascending: false }).limit(12),
     ])
 
     // Sem o cadastro ou sem a contagem, a Home nao consegue decidir nem o estado inicial: acusa erro com saida.
@@ -90,6 +97,14 @@ export default function InicioPage() {
       cartasNovas = count || 0
     }
 
+    // Usuario novo: as cartas do Mercado Brasileiro entram ja na abertura, porque o leque das boas-vindas
+    // fica acima da dobra. Quem ja tem carta le essa prateleira so quando ela chega perto da tela.
+    let movers: Mover[] | null = null
+    if ((c.count || 0) === 0) {
+      const r = await supabase.rpc('get_price_movers', { p_limit: 8 })
+      movers = r.error ? null : ((r.data as Mover[]) || [])
+    }
+
     const limiteBruto = plano.caps.limiteCartas
     setDados({
       nome: primeiroNome((u.data as any)?.name),
@@ -101,6 +116,8 @@ export default function InicioPage() {
       avisos: ((n.data as any[]) || []) as AvisoCru[],
       sets: s.error ? [] : (Array.isArray(s.data) ? (s.data as SetTicar[]) : []),
       cartasNovasNaJanela: cartasNovas,
+      leque: cartasComArte(((lq.data as any[]) || []).map(x => ({ src: x.card_image as string | null, nome: x.card_name as string })), 5),
+      movers,
     })
   }, [])
 
@@ -121,6 +138,20 @@ export default function InicioPage() {
     setPassoDispensado(true)
     try { localStorage.setItem(CHAVE_PASSO_DISPENSADO, '1') } catch { /* sem storage, volta na proxima visita */ }
   }, [])
+
+  // Arte do primeiro item da fila (so aviso de carta da lista de acompanhamento): uma busca por id no catalogo.
+  const [arteFila, setArteFila] = useState<string | null>(null)
+  const cardIdFila = fila[0]?.cardId || null
+  useEffect(() => {
+    if (!cardIdFila) { setArteFila(null); return }
+    let ativo = true
+    // pokemon_cards nao e lida do navegador (so por servidor ou RPC): a arte vem do lookup do app, por id.
+    fetch('/api/cards/lookup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [cardIdFila] }) })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (ativo) setArteFila((d?.cards?.[0]?.image_small as string | undefined) || null) })
+      .catch(() => { /* sem arte, o item da fila segue com o icone */ })
+    return () => { ativo = false }
+  }, [cardIdFila])
 
   const abrirModal = useCallback(() => setModalAdicionar(true), [])
 
@@ -175,8 +206,8 @@ export default function InicioPage() {
           <AvisoRecebimentoPessoa userId={userId} />
 
           <div className="hm-grid">
-            <Saudacao nome={dados.nome} novo={novo} onAdicionar={abrirModal} />
-            {!novo && <Faixa cartas={dados.cartas} serie={dados.serie} variacao={variacao} />}
+            <Saudacao nome={dados.nome} novo={novo} cartas={dados.cartas} onAdicionar={abrirModal} />
+            {!novo && <Faixa cartas={dados.cartas} serie={dados.serie} variacao={variacao} leque={dados.leque} />}
 
             <div className="hm-main">
               {!novo && <Acoes onAdicionar={abrirModal} />}
@@ -184,15 +215,15 @@ export default function InicioPage() {
                 {!novo && <ContinuarTicando sets={setsAndamento} />}
                 <MetaProxima cartas={dados.cartas} />
               </div>
-              <EmMovimento />
-              <HistoricoBloco completo={dados.completo} serie={dados.serie} />
+              <EmMovimento inicial={dados.movers} />
+              <HistoricoBloco completo={dados.completo} serie={dados.serie} variacao={variacao} />
               <BlogCard />
             </div>
 
             <div className="hm-rail">
               {novo
-                ? (!passoDispensado && <ProximoPasso onAdicionar={abrirModal} onDispensar={dispensarPasso} />)
-                : <Fila itens={fila} onAbrir={abrirAviso} />}
+                ? (!passoDispensado && <BoasVindas cartas={(dados.movers || []).map(m => ({ src: m.image_small, nome: m.name }))} onAdicionar={abrirModal} onDispensar={dispensarPasso} />)
+                : <Fila itens={fila} onAbrir={abrirAviso} arte={arteFila} />}
               {mostrarLimite && <LimiteFree total={dados.cartas} limite={dados.limite} />}
               <Ferramentas />
               <ClubCard />

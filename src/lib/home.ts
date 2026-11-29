@@ -94,7 +94,7 @@ export type AvisoCru = {
   title: string | null
   message: string | null
   created_at: string
-  data?: { link?: string | null; anuncio_id?: string | null } | null
+  data?: { link?: string | null; anuncio_id?: string | null; card_id?: string | null } | null
 }
 
 export type ItemFila = {
@@ -105,6 +105,8 @@ export type ItemFila = {
   href: string
   ids: string[]
   contagem: number
+  /** Id da carta do catalogo (so em watch_listada), para buscar a arte do primeiro item da fila. */
+  cardId?: string | null
 }
 
 /** Mesmo destino que o sino do AppLayout resolve ao tocar no aviso. */
@@ -170,6 +172,7 @@ export function montarFila(avisos: AvisoCru[], agora: number = Date.now()): Item
       href: destinoDoAviso(comLink)!,
       ids: lista.map(n => n.id),
       contagem,
+      cardId: tipo === 'watch_listada' ? (comLink.data?.card_id ?? null) : null,
     })
   }
   // Ordem pelo aviso mais novo de cada grupo (a ordem de insercao do Map ja segue isso).
@@ -251,3 +254,49 @@ export function proximoEvento<T extends EventoMin>(eventos: T[], hojeIso: string
 
 /** Faixa de cartas usada nos eventos de analytics (nunca o numero exato). */
 export const faixaDeCartas = (n: number): 'zero' | 'ate_10' | 'mais_de_10' => (n <= 0 ? 'zero' : n <= 10 ? 'ate_10' : 'mais_de_10')
+
+// ─── Ativos estaticos que a Home usa (ja existem em public/; nenhum host novo) ───────────────
+
+export const ATIVOS = {
+  logoClub: '/amigo-secreto/poke-creators-club.png',
+  cartaAmigoSecreto: '/pokecreatorsclub/carta-amigo-secreto.webp',
+  cartaAniversariantes: '/pokecreatorsclub/carta-aniversariantes.webp',
+  selos: {
+    agenda: '/pokecreatorsclub/selo-agenda.webp',
+    avisos: '/pokecreatorsclub/selo-avisos.webp',
+    feed: '/pokecreatorsclub/selo-feed.webp',
+  },
+  torneio: '/pokecreatorsclub/torneio/logo.webp',
+  // Adesivos 3D do Poke Fan Fest, na paleta da Bynx (hoje so apareciam na campanha encerrada).
+  adesivos: {
+    colecao: '/eventos/pokefanfest/colecao.png',
+    scan: '/eventos/pokefanfest/scan.png',
+    dashboard: '/eventos/pokefanfest/dashboard.png',
+    sets: '/eventos/pokefanfest/sets.png',
+  },
+  relatorioRestauracao: '/servicos/relatorio-exemplo/pagina-1-560.webp',
+  relatorioPreGrading: '/servicos/relatorio-pre-grading/pagina-1-560.webp',
+} as const
+
+// ─── Club ─────────────────────────────────────────────────────────────────────
+
+/** Eventos publicados nos proximos `dias` dias (para o selo da Agenda). */
+export function eventosNoPeriodo<T extends { status: string; inicio_data: string; fim_data: string }>(eventos: T[], hojeIso: string, dias = 30): number {
+  const fim = new Date(Date.parse(`${hojeIso}T12:00:00Z`) + dias * 86_400_000).toISOString().slice(0, 10)
+  return eventos.filter(e => e.status === 'publicado' && (e.fim_data || e.inicio_data) >= hojeIso && e.inicio_data <= fim).length
+}
+
+// ─── Leques ──────────────────────────────────────────────────────────────────
+
+/** Cartas com arte (sem repetir a mesma arte) para um leque, na ordem recebida. */
+export function cartasComArte<T extends { src?: string | null }>(itens: T[], max: number): T[] {
+  const vistas = new Set<string>()
+  const out: T[] = []
+  for (const it of itens) {
+    if (!it.src || vistas.has(it.src)) continue
+    vistas.add(it.src)
+    out.push(it)
+    if (out.length >= max) break
+  }
+  return out
+}
