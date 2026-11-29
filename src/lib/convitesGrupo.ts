@@ -67,7 +67,15 @@ export async function buscarConviteGrupo(codigo: unknown): Promise<LinhaConvite 
     console.error('[convite-grupo] buscar falhou:', error.message)
     return null
   }
-  return (data?.[0] as LinhaConvite) || null
+  const linha = (data?.[0] as LinhaConvite) || null
+  if (!linha) return null
+  // So entra no Club quem e creator (decisao do Du, 29/11/2026): cada membro ja ocupa um
+  // convite, tenha ou nao passado por este link. O uso mostrado e o maior entre o contador
+  // do convite e os membros do Club, entao quem resgata e entra no Club nao conta duas vezes.
+  // Falha na contagem cai no contador do convite, nunca derruba a landing.
+  const { count, error: errClub } = await sb.from('club_membros').select('user_id', { count: 'exact', head: true })
+  if (errClub) console.error('[convite-grupo] contar club_membros falhou:', errClub.message)
+  return { ...linha, usos: Math.max(linha.usos, count ?? 0) }
 }
 
 export function estadoDoConvite(c: LinhaConvite | null): EstadoConvite {
