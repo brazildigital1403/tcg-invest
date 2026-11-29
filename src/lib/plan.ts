@@ -61,7 +61,10 @@ const MATRIZ: Record<PlanTier, Omit<PlanCaps, 'tier'>> = {
     //   antes das cartas aparecerem -- justo o gargalo medido (mediana de 1
     //   carta). O gate em pokedex/page.tsx segue no lugar: fechar de novo e
     //   trocar este true por false. Baseline em scratchpad/tenho-falta.
-    podeDashboard: false, catalogoCompleto: true, podeExportar: false,
+    // ★ 29/11/2026 (decisao do Du): a Home interna (Inicio, /dashboard-financeiro) abre para TODOS.
+    //   Era false e a tela redirecionava o Gratis para a Colecao. Gate so DENTRO de modulo (o Historico),
+    //   como convite. Reverter a tela inteira nao e trocar este valor: os 5 pontos que liam o campo sairam.
+    podeDashboard: true, catalogoCompleto: true, podeExportar: false,
     scansMes: 0, separadoresLiberados: false, masterSetsLiberados: false,
     paginasLendariasLiberadas: false,
     centralizacaoDia: 20,

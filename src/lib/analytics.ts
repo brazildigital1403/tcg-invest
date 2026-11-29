@@ -214,6 +214,10 @@ export type BynxEvent =
       name: 'centralizacao_medida'
       properties: { faixa: string; origem: 'colecao' | 'avulso'; escolha: 'carta' | 'nenhuma'; ajustou_cantos: boolean }
     }
+  // Home interna (29/11/2026): bloco visto e clique por bloco, para comparar o uso da Home
+  // antes e depois de abrir para todos. `plano` e o tier; `cartas` e a faixa, nunca o numero.
+  | { name: 'home_bloco_visto'; properties: { bloco: string; plano: string; cartas: 'zero' | 'ate_10' | 'mais_de_10' } }
+  | { name: 'home_bloco_clique'; properties: { bloco: string; destino?: string; plano: string; cartas: 'zero' | 'ate_10' | 'mais_de_10' } }
   | { name: 'centralizacao_limite'; properties: Record<string, never> }
   | { name: 'centralizacao_cta_pre_grading'; properties: { faixa: string } }
 

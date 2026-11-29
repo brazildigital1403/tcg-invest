@@ -10,7 +10,7 @@ import WorldSwitcher from '@/components/ui/WorldSwitcher'
 import GameSwitcher from '@/components/ui/GameSwitcher'
 import { LORCANA_ENABLED } from '@/lib/flags'
 import { resolvePlan } from '@/lib/plan'
-import { ENFORCEMENT_ATIVO, MURO_POSTRIAL_ATIVO, LIMITE_FREE, checkCardLimit } from '@/lib/checkCardLimit'
+import { MURO_POSTRIAL_ATIVO, LIMITE_FREE, checkCardLimit } from '@/lib/checkCardLimit'
 import { calcPatrimonio } from '@/lib/calcPatrimonio'
 import { useContactModal } from '@/components/ui/ContactModalProvider'
 import {
@@ -177,7 +177,7 @@ type MenuItem = {
   group: GroupKey
 }
 
-const ITEM_DASHBOARD: MenuItem = { name: 'Dashboard', full: 'Dashboard', href: '/dashboard-financeiro', Icon: IconDashboard, group: 'colecao' }
+const ITEM_DASHBOARD: MenuItem = { name: 'Início', full: 'Início', href: '/dashboard-financeiro', Icon: IconDashboard, group: 'colecao' }
 const ITEM_COLECAO: MenuItem = { name: 'Coleção', full: 'Minha Coleção', href: '/minha-colecao', Icon: IconCollection, group: 'colecao' }
 const ITEM_ACOMPANHANDO: MenuItem = { name: 'Acompanhando', full: 'Acompanhando', href: '/acompanhando', Icon: IconStar, group: 'colecao' }
 // Metas (#368): logo depois de Minha Colecao, no grupo Colecao. Quem ve:
@@ -345,8 +345,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     })
   }
 
-  const [podeDashboard, setPodeDashboard] = useState<boolean | null>(null)
-
   // Determina o perfil
   const isLojistaPuro = temLoja === true && temCartas === false && !exploreMode
   const isLojistaExplore = temLoja === true && temCartas === false && exploreMode
@@ -355,9 +353,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   // Monta menu adaptativo
   const menu = useMemo<MenuItem[]>(() => {
-    const semDash = (arr: MenuItem[]) => (ENFORCEMENT_ATIVO && podeDashboard !== true) ? arr.filter(m => m.href !== '/dashboard-financeiro') : arr
     if (temLoja === null || temCartas === null) {
-      return comMetas(semDash([ITEM_DASHBOARD, ITEM_COLECAO, ITEM_ACOMPANHANDO, ITEM_POKEDEX, ITEM_MARKETPLACE, ...LEILOES_NO_MENU, ITEM_COMPARADOR, ITEM_CENTRALIZACAO, ITEM_SEPARADORES, ITEM_MASTER_SETS, ITEM_INDIQUE, ITEM_COMPRAS, ITEM_CONTA, ITEM_PLANOS, ITEM_GUIA_LOJAS, ITEM_BANCADA, ITEM_BLOG, ITEM_SUPORTE]), metasVisivel)
+      return comMetas([ITEM_DASHBOARD, ITEM_COLECAO, ITEM_ACOMPANHANDO, ITEM_POKEDEX, ITEM_MARKETPLACE, ...LEILOES_NO_MENU, ITEM_COMPARADOR, ITEM_CENTRALIZACAO, ITEM_SEPARADORES, ITEM_MASTER_SETS, ITEM_INDIQUE, ITEM_COMPRAS, ITEM_CONTA, ITEM_PLANOS, ITEM_GUIA_LOJAS, ITEM_BANCADA, ITEM_BLOG, ITEM_SUPORTE], metasVisivel)
     }
     if (isLojistaPuro) {
       const lojista = [ITEM_MINHA_LOJA, ...LEILOES_NO_MENU, ITEM_GUIA_LOJAS, ITEM_BANCADA, ITEM_BLOG, ITEM_COMPRAS, ITEM_CONTA, ITEM_SUPORTE]
@@ -373,8 +370,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     if (ehParceiro) base.push(ITEM_PARCEIROS)
     if (temVenda) base.push(ITEM_VENDAS)
     base.push(ITEM_INDIQUE, ITEM_GUIA_LOJAS, ITEM_BANCADA, ITEM_BLOG, ITEM_COMPRAS, ITEM_CONTA, ITEM_PLANOS, ITEM_SUPORTE)
-    return comServicos(comMetas(semDash(base), metasVisivel), temServico)
-  }, [temLoja, temCartas, temVenda, temServico, isLojistaPuro, podeDashboard, ehParceiro, metasVisivel])
+    return comServicos(comMetas(base, metasVisivel), temServico)
+  }, [temLoja, temCartas, temVenda, temServico, isLojistaPuro, ehParceiro, metasVisivel])
 
   const primaryTabs = useMemo<MenuItem[]>(() => {
     const hrefs = isLojistaPuro
@@ -384,10 +381,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     return inBottom.length >= 3 ? inBottom : menu.slice(0, 4)
   }, [menu, isLojistaPuro, temVenda])
   const maisItems = useMemo<MenuItem[]>(() => menu.filter(m => !primaryTabs.includes(m)), [menu, primaryTabs])
-  const menuPronto = temLoja !== null && temCartas !== null && (!ENFORCEMENT_ATIVO || podeDashboard !== null)
+  const menuPronto = temLoja !== null && temCartas !== null
 
-  const logoHref = isLojistaPuro ? '/minha-loja' : (ENFORCEMENT_ATIVO && podeDashboard !== true) ? '/minha-colecao' : '/dashboard-financeiro'
-  const mostrarPatrimonio = !isLojistaPuro
+  // ★ 29/11/2026: a Home (Inicio) abre para todos os planos; o logo leva a ela, salvo o lojista puro.
+  const logoHref = isLojistaPuro ? '/minha-loja' : '/dashboard-financeiro'
+  // Na Inicio o numero ja esta na faixa da propria tela: no cabecalho ele apareceria duas vezes.
+  const mostrarPatrimonio = !isLojistaPuro && pathname !== '/dashboard-financeiro'
 
   function toggleExploreMode() {
     const novo = !exploreMode
@@ -491,8 +490,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       const { data: userData } = await supabase
         .from('users').select('is_pro, trial_expires_at, plano, pro_expira_em, created_at').eq('id', authData.user.id).single()
       if (userData) {
-        const { caps, tier } = resolvePlan(userData as any)
-        setPodeDashboard(caps.podeDashboard)
+        const { tier } = resolvePlan(userData as any)
 
         // Muro pos-trial: free que terminou o trial e passou do limite free de cartas.
         if (MURO_POSTRIAL_ATIVO && tier === 'free'
