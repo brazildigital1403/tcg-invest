@@ -4,7 +4,8 @@
 // com as cartas da A", aprovada em 27/11/2026). Uma URL, um painel; o que muda e quem esta olhando:
 //   visitante: le "Recentes" (vem renderizado do servidor) e ve o convite na barra fixa;
 //   conta da Bynx sem Club: le e denuncia; postar e apoiar abrem o EntrarClub;
-//   membro: "Para ver" (o que ainda nao marcou), "Recentes", "Meus posts"; postar e apoiar;
+//   membro: "Recentes" (abre sempre nela, 30/11/2026: a tela nunca chega vazia), "Para ver" (o que ainda
+//   nao marcou), "Meus posts"; postar e apoiar;
 //   papel 'feed': "Organizar".
 // O gesto: abrir o post na rede (outra aba) e, na volta, a folha pergunta o que a pessoa fez.
 // A volta e lembrada no navegador (sessionStorage), porque o iPhone costuma recarregar a aba.
@@ -117,14 +118,14 @@ export default function FeedClient({ inicial, destaquesIniciais }: { inicial: Li
     return () => { vivo = false }
   }, [logado])
 
-  // Aba inicial: membro abre em "Para ver"; os avisos do sino trazem ?aba=meus ou ?organizar=1.
+  // Aba inicial: todo mundo abre em "Recentes" (pedido do Du, 30/11/2026: "Para ver" costuma estar vazia);
+  // os avisos do sino trazem ?aba=meus ou ?organizar=1.
   useEffect(() => {
     if (cadastro === undefined || abaInicial.current) return
     abaInicial.current = true
     const q = new URLSearchParams(window.location.search)
     if (q.get('organizar') === '1' && organizador) setAba('organizar')
     else if ((q.get('aba') === 'meus' || q.get('apoio') === '1') && membro) setAba('meus')
-    else if (membro) setAba('para_ver')
     if (q.get('postar') === '1' && logado) abrirPostar()
     if (q.has('postar') || q.has('aba') || q.has('organizar') || q.has('apoio')) window.history.replaceState(null, '', FEED)
     // So na primeira resposta do cadastro.
@@ -300,8 +301,8 @@ export default function FeedClient({ inicial, destaquesIniciais }: { inicial: Li
 
   const abas = useMemo(() => {
     const a: { id: Aba; rotulo: string }[] = []
-    if (modo === 'membro') a.push({ id: 'para_ver', rotulo: 'Para ver' })
     a.push({ id: 'recentes', rotulo: 'Recentes' })
+    if (modo === 'membro') a.push({ id: 'para_ver', rotulo: 'Para ver' })
     if (modo === 'membro') a.push({ id: 'meus', rotulo: 'Meus posts' })
     if (organizador) a.push({ id: 'organizar', rotulo: 'Organizar' })
     return a
