@@ -374,14 +374,16 @@ a.fd-cx:hover{transform:translateY(-2px);border-color:rgba(255,255,255,.22)}
 .fd-selos{position:absolute;top:7px;left:7px;right:40px;z-index:3;display:flex}
 .fd-selo{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:999px;font-size:12px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .fd-selo.g{background:var(--ac-grad);color:var(--bx-brand-ink)}
-.fd-selo.v{background:rgba(8,10,15,.78);border:1px solid rgba(var(--ac-1-rgb),.55);color:var(--bx-text)}
-.fd-selo.v svg{color:var(--ac-1)}
+/* Voce apoiou (30/11/2026, pedido do Du): neutro, com o check verde do rodape; o ambar fica para o que pede acao. */
+.fd-selo.v{background:rgba(8,10,15,.72);border:1px solid var(--bx-border-2);color:var(--bx-text-2)}
+.fd-selo.v svg{color:var(--bx-green)}
 .fd-selo.n{background:rgba(8,10,15,.72);border:1px solid var(--bx-border-2);color:var(--bx-text)}
 .fd-quem{position:absolute;left:0;right:0;bottom:0;z-index:2;display:flex;align-items:center;gap:7px;padding:34px 8px 8px;background:linear-gradient(to top,rgba(8,10,15,.9),rgba(8,10,15,.55) 55%,transparent);min-width:0}
 .fd-quem b{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;color:var(--bx-text)}
 .fd-ini{width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex:none;font-size:12px;font-weight:800;color:var(--bx-text);background:var(--bx-bg-elev);border:1px solid var(--bx-border-2)}
 .fd-ini.on{border:2px solid transparent;background:linear-gradient(var(--bx-bg-elev),var(--bx-bg-elev)) padding-box,var(--ac-grad) border-box}
 .fd-c.chegou .fd-cx{border-color:transparent;background:linear-gradient(var(--bx-bg-elev),var(--bx-bg-elev)) padding-box,var(--ac-grad) border-box;box-shadow:0 0 0 1px rgba(var(--ac-1-rgb),.25),0 10px 24px rgba(var(--ac-1-rgb),.18)}
+.fd-c.chegou.ap .fd-cx{border-color:var(--bx-border-2);background:linear-gradient(160deg,var(--bx-bg-elev),var(--bx-bg));box-shadow:0 6px 18px rgba(0,0,0,.45)}
 .fd-c.off .fd-jan img{opacity:.35;filter:grayscale(1)}
 .fd-bal{position:relative;margin:10px 0 0;padding:7px 10px 8px;border-radius:4px 12px 12px 12px;background:var(--bx-surface-2);border:1px solid var(--bx-border-2);font-size:13px;line-height:1.35}
 .fd-bal:before{content:"";position:absolute;top:-6px;left:14px;width:10px;height:10px;background:var(--bx-surface-2);border-left:1px solid var(--bx-border-2);border-top:1px solid var(--bx-border-2);border-radius:2px 0 0 0;transform:rotate(45deg)}
