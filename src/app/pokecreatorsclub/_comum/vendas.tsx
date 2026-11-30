@@ -44,7 +44,7 @@ export function CardVenda({ item, bloco }: { item: ItemVenda; bloco: OrigemClubO
 }
 
 export function SeloVenda() {
-  return <span className="cv-selo">Venda na Bynx</span>
+  return <span className="mkv-selo">Venda na Bynx</span>
 }
 
 /** Trilho horizontal de cards do Marketplace com titulo, frase e o selo. */
@@ -53,17 +53,17 @@ export function TrilhoVenda({ titulo, frase, itens, bloco, verMais = true, class
 }) {
   if (!itens.length) return null
   return (
-    <section className={`cv ${className}`} aria-label={titulo}>
-      <div className="cv-cab">
-        <div className="cv-tx">
-          <h2 className="cv-h">{titulo}</h2>
-          {frase && <p className="cv-f">{frase}</p>}
+    <section className={`mkv ${className}`} aria-label={titulo}>
+      <div className="mkv-cab">
+        <div className="mkv-tx">
+          <h2 className="mkv-h">{titulo}</h2>
+          {frase && <p className="mkv-f">{frase}</p>}
         </div>
         <SeloVenda />
       </div>
-      <div className="cv-trilho">
-        {itens.map(i => <div key={i.id} className="cv-it"><CardVenda item={i} bloco={bloco} /></div>)}
-        {verMais && <Link href="/marketplace" className="cv-mais">Ver o Marketplace</Link>}
+      <div className="mkv-trilho">
+        {itens.map(i => <div key={i.id} className="mkv-it"><CardVenda item={i} bloco={bloco} /></div>)}
+        {verMais && <Link href="/marketplace" className="mkv-mais">Ver o Marketplace</Link>}
       </div>
       <style>{CV_CSS}</style>
     </section>
@@ -71,19 +71,19 @@ export function TrilhoVenda({ titulo, frase, itens, bloco, verMais = true, class
 }
 
 export const CV_CSS = `
-.cv{display:flex;flex-direction:column;gap:12px;min-width:0;margin-top:12px}
-.as-sheet .cv{margin-top:0}
-.cv-cab{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
-.cv-tx{display:flex;flex-direction:column;gap:4px;min-width:0}
-.cv-h{margin:0;font-size:17px;font-weight:800;letter-spacing:-.01em;color:var(--bx-text)}
-.cv-f{margin:0;font-size:13px;line-height:1.45;color:var(--bx-text-2)}
-.cv-selo{flex:none;display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:999px;border:1px solid var(--bx-border-2);background:var(--bx-surface-2);font-size:11.5px;font-weight:700;color:var(--bx-text-2);white-space:nowrap}
-.cv-trilho{display:flex;gap:10px;overflow-x:auto;margin:0 -16px;padding:2px 16px 6px;scroll-snap-type:x proximity;scroll-padding-inline:16px;scrollbar-width:none;align-items:stretch}
-.cv-trilho::-webkit-scrollbar{display:none}
-.cv-it{flex:none;width:156px;scroll-snap-align:start;display:flex}
-.cv-it>*{width:100%}
-.cv-mais{flex:none;width:120px;display:flex;align-items:center;justify-content:center;text-align:center;padding:12px;border-radius:14px;border:1px dashed var(--bx-border-2);color:var(--bx-text-2);font-size:13px;font-weight:700;text-decoration:none;min-height:44px}
-.cv-mais:hover{color:var(--bx-text);border-color:var(--bx-text-3)}
-@media (min-width:769px) and (max-width:1023px){ .cv-trilho{margin:0 -24px;padding-left:24px;padding-right:24px} }
-@media (min-width:1024px){ .cv{margin-top:28px} .as-sheet .cv{margin-top:0} .cv-trilho{margin:0;padding:2px 0 6px} .cv-it{width:200px} }
+.mkv{display:flex;flex-direction:column;gap:12px;min-width:0;margin-top:12px}
+.as-sheet .mkv{margin-top:0}
+.mkv-cab{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.mkv-tx{display:flex;flex-direction:column;gap:4px;min-width:0}
+.mkv-h{margin:0;font-size:17px;font-weight:800;letter-spacing:-.01em;color:var(--bx-text)}
+.mkv-f{margin:0;font-size:13px;line-height:1.45;color:var(--bx-text-2)}
+.mkv-selo{flex:none;display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:999px;border:1px solid var(--bx-border-2);background:var(--bx-surface-2);font-size:11.5px;font-weight:700;color:var(--bx-text-2);white-space:nowrap}
+.mkv-trilho{display:flex;gap:10px;overflow-x:auto;margin:0 -16px;padding:2px 16px 6px;scroll-snap-type:x proximity;scroll-padding-inline:16px;scrollbar-width:none;align-items:stretch}
+.mkv-trilho::-webkit-scrollbar{display:none}
+.mkv-it{flex:none;width:156px;scroll-snap-align:start;display:flex}
+.mkv-it>*{width:100%}
+.mkv-mais{flex:none;width:120px;display:flex;align-items:center;justify-content:center;text-align:center;padding:12px;border-radius:14px;border:1px dashed var(--bx-border-2);color:var(--bx-text-2);font-size:13px;font-weight:700;text-decoration:none;min-height:44px}
+.mkv-mais:hover{color:var(--bx-text);border-color:var(--bx-text-3)}
+@media (min-width:769px) and (max-width:1023px){ .mkv-trilho{margin:0 -24px;padding-left:24px;padding-right:24px} }
+@media (min-width:1024px){ .mkv{margin-top:28px} .as-sheet .mkv{margin-top:0} .mkv-trilho{margin:0;padding:2px 0 6px} .mkv-it{width:200px} }
 `
