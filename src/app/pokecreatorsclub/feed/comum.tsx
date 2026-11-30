@@ -132,7 +132,9 @@ export function CartaPost({ p, modo, agora, visto, ligando, onAbrir, onApoiar, o
           : href && (
             <button type="button" className="fd-ap" onClick={() => onApoiar(p)}
               aria-label={modo !== 'membro' ? `Entrar no Club para apoiar @${p.arroba}` : apoiou ? `Editar o apoio que você marcou no post de @${p.arroba}` : `Marcar o que você fez no post de @${p.arroba}`}>
-              <span className="en"><Ico n="energia" s={20} /></span>{apoiou ? 'Apoiado' : soVi ? 'Só vi' : 'Apoiar'}
+              {apoiou
+                ? <><span className="en"><Ico n="check" s={18} /></span><span className="tx">Você apoiou<span className="ed">editar</span></span></>
+                : <><span className="en"><Ico n="energia" s={20} /></span>{soVi ? 'Só vi' : 'Apoiar'}</>}
             </button>
           )}
         {onMenu && !p.meu && (
@@ -391,8 +393,12 @@ a.fd-cx:hover{transform:translateY(-2px);border-color:rgba(255,255,255,.22)}
 .fd-ap:hover{background:var(--bx-surface-2)}
 .fd-ap:focus-visible{outline:2px solid var(--bx-text);outline-offset:2px}
 .fd-ap .en{position:relative;display:inline-flex;color:var(--ac-1)}
-.fd-c.ap .fd-ap{background:var(--ac-grad);border-color:transparent;color:var(--bx-brand-ink)}
-.fd-c.ap .fd-ap .en{color:var(--bx-brand-ink)}
+/* Ja apoiado (30/11/2026, opcao C aprovada pelo Du): so texto, sem cara de botao, para nao parecer pendencia. */
+.fd-c.ap .fd-ap{background:transparent;border-color:transparent;color:var(--bx-text-2);justify-content:flex-start;padding:0 4px;gap:5px;font-size:13px}
+.fd-c.ap .fd-ap:hover{background:transparent;color:var(--bx-text)}
+.fd-c.ap .fd-ap .en{color:var(--bx-green)}
+.fd-c.ap .fd-ap .tx{display:flex;flex-direction:column;min-width:0;line-height:1.2;text-align:left;white-space:nowrap}
+.fd-c.ap .fd-ap .ed{font-size:11.5px;color:var(--bx-text-3);font-weight:400}
 .fd-meus-ap{flex:1;min-width:0;min-height:44px;display:inline-flex;align-items:center;gap:4px;background:none;border:0;padding:0 2px;font:inherit;font-size:13.5px;font-weight:700;color:var(--bx-text);cursor:pointer;text-align:left}
 .fd-meus-ap svg{color:var(--bx-text-2)}
 .fd-holo{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:0;mix-blend-mode:screen;background:linear-gradient(115deg,transparent 28%,rgba(var(--ac-1-rgb),.55) 40%,rgba(255,255,255,.7) 48%,rgba(var(--ac-2-rgb),.55) 56%,transparent 68%);background-size:300% 100%;background-position:100% 0}
