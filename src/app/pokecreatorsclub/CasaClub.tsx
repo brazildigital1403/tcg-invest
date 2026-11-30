@@ -29,7 +29,7 @@ import TrendsClub from './TrendsClub'
 import BatalhaClub from './BatalhaClub'
 import TorneioClub from './TorneioClub'
 import { TrilhoVenda, useVitrine } from './_comum/vendas'
-import { escolher, novosUsados } from '@/lib/pcc/ofertas'
+import { escolher, novosUsados, ofertasTorneio, type ItemVenda } from '@/lib/pcc/ofertas'
 import { TORNEIO } from '@/lib/pcc/torneio'
 import VideosClub from './VideosClub'
 import type { Trend } from '@/lib/pcc/trends'
@@ -73,6 +73,18 @@ function tarefasDe(sala: MinhaSala | null): Tarefa[] {
 
 export default function CasaClub() {
   const { openLogin } = useAuthModal()
+  // Blocos de venda da casa (29/11, pedido do Du): uma leitura e um sorteio por visita, e o "A venda no
+  // Marketplace" nunca repete carta que o carrossel do Torneio ja mostra. O teto por vendedor e de cada bloco.
+  const vitrine = useVitrine()
+  const vendasCasa = useMemo(() => {
+    if (!vitrine) return { torneio: [] as ItemVenda[], chegou: [] as ItemVenda[] }
+    const usados = novosUsados()
+    const torneio = ofertasTorneio(vitrine, usados, TORNEIO.sets)
+    const setsTorneio = TORNEIO.sets as readonly string[]
+    const chegou = escolher(vitrine, { filtro: i => !(i.set_id && setsTorneio.includes(i.set_id)), max: 8, min: 3, alternar: true },
+      { ids: new Set(usados.ids), porVendedor: new Map() })
+    return { torneio, chegou }
+  }, [vitrine])
   const [logado, setLogado] = useState<boolean | undefined>(undefined)
   const [nome, setNome] = useState('')
   // Cadastro no Club: undefined = ainda lendo, null = sem resposta (segue o que a casa ja sabia).
@@ -308,14 +320,14 @@ export default function CasaClub() {
           {album && <FaixaAlbum album={album} estante={estante} />}
 
           {/* 1o Torneio Online de TCG (27/11/2026): entre o Album e a Batalha; some sozinho depois do evento. */}
-          <TorneioClub />
+          <TorneioClub vendas={vendasCasa.torneio} />
 
           <BatalhaClub />
 
           <TrendsClub trends={trends} />
 
           {/* Marketplace (28/11/2026, automatico): o que chegou a venda, entre as Trends e os Videos. */}
-          <ChegouClub />
+          <ChegouClub itens={vendasCasa.chegou} />
 
           <VideosClub videos={videos} />
 
@@ -422,13 +434,7 @@ function CartaoAvisos({ logado, lista, visto }: { logado: boolean; lista: Aviso[
 // alternando carta e produto, de 3 a 8, no maximo 2 por vendedor. Sem janela de dias: em 28/11 quase tudo dos
 // ultimos 30 dias era de um vendedor so, e o teto por vendedor deixava o bloco abaixo do minimo. Nao repete as cartas
 // do set do Torneio, que tem bloco proprio. Sem itens suficientes, some.
-function ChegouClub() {
-  const vitrine = useVitrine()
-  const itens = useMemo(() => {
-    if (!vitrine) return []
-    const setsTorneio = TORNEIO.sets as readonly string[]
-    return escolher(vitrine, { filtro: i => !(i.set_id && setsTorneio.includes(i.set_id)), max: 8, min: 3, alternar: true }, novosUsados())
-  }, [vitrine])
+function ChegouClub({ itens }: { itens: ItemVenda[] }) {
   return <TrilhoVenda titulo="À venda no Marketplace" frase="Cartas e produtos à venda na Bynx, uma seleção nova a cada visita." itens={itens} bloco="casa_chegou" />
 }
 

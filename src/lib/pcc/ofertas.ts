@@ -185,3 +185,14 @@ export function embaralhar<T>(lista: T[]): T[] {
   }
   return a
 }
+
+/**
+ * Carrossel do Torneio (29/11): primeiro o que e do set dos premios; depois outras cartas avulsas a venda, ate 12.
+ * Aqui o teto por vendedor e 6 (o estoque compravel de hoje e de poucas lojas). Menos de 3, o bloco some.
+ */
+export function ofertasTorneio(vitrine: ItemVenda[], usados: Usados, sets: readonly string[]): ItemVenda[] {
+  const set = escolher(vitrine, { filtro: doSet(sets), max: 6, min: 0, umaPorCarta: true, porVendedor: 6 }, usados)
+  const resto = escolher(vitrine, { filtro: ehCartaAvulsa, max: 12 - set.length, min: 0, umaPorCarta: true, porVendedor: 6 }, usados)
+  const todos = [...set, ...resto]
+  return todos.length >= 3 ? todos : []
+}

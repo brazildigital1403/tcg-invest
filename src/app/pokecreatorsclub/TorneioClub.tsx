@@ -6,13 +6,13 @@
 // Brasilia (lib/pcc/torneio.ts); antes de montar nao renderiza nada, para o HTML nao divergir.
 // Encerrado com resultado: "Ver o resultado" abre a Folha da casa com o podio (?resultado=1 abre direto).
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '@/lib/supabaseClient'
 import { PREMIOS_TORNEIO, RESULTADO_TORNEIO, TORNEIO, estadoTorneio, type EstadoTorneio, type LugarTorneio, type ResultadoTorneio } from '@/lib/pcc/torneio'
 import { Ico } from './amigo-secreto/estilo'
 import { Folha } from './_comum/calendario'
-import { TrilhoVenda, useVitrine } from './_comum/vendas'
-import { doSet as doSetDe, ehCartaAvulsa, escolher, novosUsados } from '@/lib/pcc/ofertas'
+import { TrilhoVenda } from './_comum/vendas'
+import type { ItemVenda } from '@/lib/pcc/ofertas'
 
 const LOGO = '/pokecreatorsclub/torneio/logo.webp'
 const IG = (h: string) => `https://instagram.com/${h}`
@@ -40,7 +40,7 @@ function chipDe(e: EstadoTorneio): { texto: string; cls: string } {
   }
 }
 
-export default function TorneioClub({ resultado = RESULTADO_TORNEIO }: { resultado?: ResultadoTorneio | null }) {
+export default function TorneioClub({ resultado = RESULTADO_TORNEIO, vendas = [] }: { resultado?: ResultadoTorneio | null; vendas?: ItemVenda[] }) {
   const [agora, setAgora] = useState(0)
   const [aberto, setAberto] = useState(false)
   const logo = useRef<HTMLDivElement | null>(null)
@@ -57,20 +57,9 @@ export default function TorneioClub({ resultado = RESULTADO_TORNEIO }: { resulta
 
   const estado: EstadoTorneio | null = agora ? estadoTorneio(agora, !!resultado) : null
 
-  // Marketplace (28/11/2026, automatico): as cartas anunciadas do set dos premios, pelo set da carta no
-  // catalogo, e os selados que a loja marcou com o set. So antes do torneio; some quando as partidas comecam.
-  const vitrine = useVitrine()
-  // 29/11 (pedido do Du): o carrossel enche. Primeiro o que e do set dos premios; depois, sorteadas, outras
-  // cartas avulsas a venda ("faltando alguma carta para o seu deck?"), ate 12 no total. Aqui o teto por vendedor
-  // sobe para 6: o estoque compravel de hoje e de poucas lojas e, com 2, o bloco ficava com 2 ou 3 cartas.
-  const doSet = useMemo(() => {
-    if (!vitrine) return []
-    const usados = novosUsados()
-    const set = escolher(vitrine, { filtro: doSetDe(TORNEIO.sets), max: 6, min: 0, umaPorCarta: true, porVendedor: 6 }, usados)
-    const resto = escolher(vitrine, { filtro: ehCartaAvulsa, max: 12 - set.length, min: 0, umaPorCarta: true, porVendedor: 6 }, usados)
-    const todos = [...set, ...resto]
-    return todos.length >= 3 ? todos : []
-  }, [vitrine])
+  // Marketplace (28/11 e 29/11): os itens do carrossel vem prontos da casa (CasaClub), que monta os blocos de
+  // venda juntos para um nao repetir a carta do outro (ofertasTorneio em lib/pcc/ofertas).
+  const doSet = vendas
   const comResultado = estado?.tipo === 'fim' && !!resultado
 
   // Link compartilhado (?resultado=1): abre a folha assim que o resultado existe.
