@@ -127,6 +127,8 @@ export type Regra = {
   alternar?: boolean
   /** Uma carta so por card_id (blocos de set). */
   umaPorCarta?: boolean
+  /** Teto de itens do mesmo vendedor na pagina (padrao 2). */
+  porVendedor?: number
 }
 
 /**
@@ -151,7 +153,7 @@ export function escolher(todos: ItemVenda[], regra: Regra, usados: Usados): Item
   const escolhidos: ItemVenda[] = []
   for (const i of fila) {
     if (escolhidos.length >= regra.max) break
-    if ((porVend.get(i.vendedor) || 0) >= 2) continue
+    if ((porVend.get(i.vendedor) || 0) >= (regra.porVendedor ?? 2)) continue
     if (regra.umaPorCarta && i.card_id) { if (cartasVistas.has(i.card_id)) continue; cartasVistas.add(i.card_id) }
     escolhidos.push(i)
     porVend.set(i.vendedor, (porVend.get(i.vendedor) || 0) + 1)

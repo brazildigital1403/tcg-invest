@@ -12,7 +12,7 @@ import { PREMIOS_TORNEIO, RESULTADO_TORNEIO, TORNEIO, estadoTorneio, type Estado
 import { Ico } from './amigo-secreto/estilo'
 import { Folha } from './_comum/calendario'
 import { TrilhoVenda, useVitrine } from './_comum/vendas'
-import { doSet as doSetDe, escolher, novosUsados } from '@/lib/pcc/ofertas'
+import { doSet as doSetDe, ehCartaAvulsa, escolher, novosUsados } from '@/lib/pcc/ofertas'
 
 const LOGO = '/pokecreatorsclub/torneio/logo.webp'
 const IG = (h: string) => `https://instagram.com/${h}`
@@ -60,9 +60,17 @@ export default function TorneioClub({ resultado = RESULTADO_TORNEIO }: { resulta
   // Marketplace (28/11/2026, automatico): as cartas anunciadas do set dos premios, pelo set da carta no
   // catalogo, e os selados que a loja marcou com o set. So antes do torneio; some quando as partidas comecam.
   const vitrine = useVitrine()
-  const doSet = useMemo(() => (vitrine
-    ? escolher(vitrine, { filtro: doSetDe(TORNEIO.sets), max: 6, min: 2, umaPorCarta: true }, novosUsados())
-    : []), [vitrine])
+  // 29/11 (pedido do Du): o carrossel enche. Primeiro o que e do set dos premios; depois, sorteadas, outras
+  // cartas avulsas a venda ("faltando alguma carta para o seu deck?"), ate 12 no total. Aqui o teto por vendedor
+  // sobe para 6: o estoque compravel de hoje e de poucas lojas e, com 2, o bloco ficava com 2 ou 3 cartas.
+  const doSet = useMemo(() => {
+    if (!vitrine) return []
+    const usados = novosUsados()
+    const set = escolher(vitrine, { filtro: doSetDe(TORNEIO.sets), max: 6, min: 0, umaPorCarta: true, porVendedor: 6 }, usados)
+    const resto = escolher(vitrine, { filtro: ehCartaAvulsa, max: 12 - set.length, min: 0, umaPorCarta: true, porVendedor: 6 }, usados)
+    const todos = [...set, ...resto]
+    return todos.length >= 3 ? todos : []
+  }, [vitrine])
   const comResultado = estado?.tipo === 'fim' && !!resultado
 
   // Link compartilhado (?resultado=1): abre a folha assim que o resultado existe.
@@ -186,7 +194,7 @@ export default function TorneioClub({ resultado = RESULTADO_TORNEIO }: { resulta
       <style>{TO_CSS}</style>
     </section>
     {!acompanhando && doSet.length > 0 && (
-      <TrilhoVenda titulo="Jogue com Reinado Delta" frase="Cartas e selados do set dos prêmios à venda no Marketplace da Bynx." itens={doSet} bloco="torneio" className="to-vendas" />
+      <TrilhoVenda titulo="Faltando alguma carta para o seu deck?" frase={doSet.some(i => i.set_id && (TORNEIO.sets as readonly string[]).includes(i.set_id)) ? 'Temos estas à venda direto na Bynx, começando pelas de Reinado Delta.' : 'Temos estas à venda direto na Bynx.'} itens={doSet} bloco="torneio" className="to-vendas" />
     )}
     </>
   )
