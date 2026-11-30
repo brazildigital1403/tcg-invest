@@ -36,7 +36,6 @@ export const metadata: Metadata = {
 
 // ---- assets ----
 const IMG = (id: string) => `https://images.pokemontcg.io/${id}.png`
-const PROD = 'https://d1i787aglh9bmb.cloudfront.net/assets/img'
 
 const HERO_FLOAT = ['ex8/107', 'ex6/108']
 const HERO_MOCK = [
@@ -78,10 +77,9 @@ const POKEDEX = [
 // Faixa "Nao e so carta" (30/11/2026, decisao do Du): os selados, ficharios e acessorios A VENDA na Bynx, com link
 // para o produto. Antes eram 12 fotos oficiais puxadas de um CDN de terceiro, que passou a responder 403 em tudo.
 // Mesma regra de visibilidade do Marketplace: loja ativa, nao oculta, com Connect; produto ativo, com estoque e foto.
-type ProdutoHome = { u: string; l: string; preco: number; href: string }
+type ProdutoHome = { u: string; l: string; preco: number; href: string; selado: boolean }
 const MIN_PRODUTOS_HOME = 4
 
-const ETB_LOJA = `${PROD}/me-expansions/me05/collections/pt-br/me05-etb-ptbr-2x.png`
 
 const SIGNUP = '?auth=signup'
 
@@ -197,12 +195,12 @@ async function getData(): Promise<{ up: Mover[]; down: Mover[]; marquee: string[
         .eq('status', 'ativa').neq('oculta', true).eq('connect_charges_enabled', true)
       const ids = (lojas || []).map(l => l.id)
       if (ids.length) {
-        const { data } = await sb.from('loja_produtos').select('nome, slug, id, preco_cents, fotos')
+        const { data } = await sb.from('loja_produtos').select('nome, slug, id, tipo, preco_cents, fotos')
           .eq('ativo', true).gt('estoque', 0).in('loja_id', ids)
           .order('created_at', { ascending: false }).limit(24)
         produtos = (data || [])
           .filter(p => Array.isArray(p.fotos) && p.fotos[0] && p.preco_cents > 0)
-          .map(p => ({ u: p.fotos[0] as string, l: p.nome, preco: p.preco_cents / 100, href: `/produto/${p.slug || p.id}` }))
+          .map(p => ({ u: p.fotos[0] as string, l: p.nome, preco: p.preco_cents / 100, href: `/produto/${p.slug || p.id}`, selado: p.tipo === 'selado' }))
       }
     } catch {
       produtos = []
@@ -247,6 +245,9 @@ const IcChevR = () => (<svg className="ico" viewBox="0 0 24 24"><path d="M9 6l6 
 
 export default async function HomePage() {
   const { up, down, marquee, pokedex, metricas, vitrine, produtos } = await getData()
+  // Terceiro card das duas vitrines simuladas: um selado de verdade a venda na Bynx (era uma ETB de CDN de terceiro,
+  // hoje 403). Sem selado, vale qualquer produto; sem nenhum, a vitrine mostra so as duas cartas.
+  const seladoVitrine = produtos.find(p => p.selado) || produtos[0] || null
   // Contas dos mockups em centavos, com a comissao de verdade (prazo padrao de
   // 30 dias). O mockup antigo dizia "menos R$ 13,00" em R$ 189,90, que nao batia
   // com regra nenhuma da comissao.ts.
@@ -477,7 +478,7 @@ export default async function HomePage() {
                 <div className="sf-cards">
                   <div className="sf-c"><div className="img"><img loading="lazy" decoding="async" src={IMG('base1/4')} alt="" /></div><div className="b"><div className="n">Charizard</div><div className="p">{precoCharizard}</div></div></div>
                   <div className="sf-c"><div className="img"><img loading="lazy" decoding="async" src={IMG('swsh7/215')} alt="" /></div><div className="b"><div className="n">Umbreon VMAX</div><div className="p">{precoUmbreon}</div></div></div>
-                  <div className="sf-c prod"><div className="img"><img loading="lazy" decoding="async" src={ETB_LOJA} alt="Elite Trainer Box" /></div><div className="b"><div className="n">Elite Trainer Box</div><div className="p">R$ 299,90</div></div></div>
+                  {seladoVitrine && <div className="sf-c prod"><div className="img"><img loading="lazy" decoding="async" src={seladoVitrine.u} alt={seladoVitrine.l} /></div><div className="b"><div className="n">{seladoVitrine.l}</div><div className="p">{brl(seladoVitrine.preco)}</div></div></div>}
                 </div>
                 <div className="sf-checkout">
                   <div className="sf-line"><span>Umbreon VMAX</span><span>{precoUmbreon}</span></div>
@@ -575,7 +576,7 @@ export default async function HomePage() {
                   <div className="sf-cards">
                     <div className="sf-c"><div className="img"><img loading="lazy" decoding="async" src={IMG('base1/4')} alt="" /></div><div className="b"><div className="n">Charizard</div><div className="p">{precoCharizard}</div></div></div>
                     <div className="sf-c"><div className="img"><img loading="lazy" decoding="async" src={IMG('swsh7/215')} alt="" /></div><div className="b"><div className="n">Umbreon VMAX</div><div className="p">{precoUmbreon}</div></div></div>
-                    <div className="sf-c prod"><div className="img"><img loading="lazy" decoding="async" src={ETB_LOJA} alt="Elite Trainer Box" /></div><div className="b"><div className="n">Elite Trainer Box</div><div className="p">R$ 289,90</div></div></div>
+                    {seladoVitrine && <div className="sf-c prod"><div className="img"><img loading="lazy" decoding="async" src={seladoVitrine.u} alt={seladoVitrine.l} /></div><div className="b"><div className="n">{seladoVitrine.l}</div><div className="p">{brl(seladoVitrine.preco)}</div></div></div>}
                   </div>
                   <div className="sf-checkout">
                     <div className="sf-line"><span>Venda · Umbreon VMAX</span><span>{precoUmbreon}</span></div>
