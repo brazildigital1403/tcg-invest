@@ -1,15 +1,13 @@
 'use client'
 
-// Marketplace dentro do Club (28/11/2026, mockups v3 aprovados). O card avulso do Feed e o MESMO do Marketplace
-// (components/marketplace/CardsVenda). Os CARROSSEIS usam o tile simples da home (30/11/2026, pedido do Du: menos
-// poluicao na tela): foto, nome e preco, e o tile inteiro leva ao anuncio ou ao produto, nunca direto ao checkout.
+// Marketplace dentro do Club (28/11/2026, mockups v3 aprovados). Carrosseis E o card avulso do Feed usam o tile
+// simples da faixa de selados da home (30/11/2026, pedido do Du: menos poluicao na tela):
+// foto, nome e preco, e o tile inteiro leva ao anuncio ou ao produto, nunca direto ao checkout.
 // Selo "Venda na Bynx" uma vez por bloco, so texto. Sem itens que passem na regra, nada aparece.
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { supabase } from '@/lib/supabaseClient'
 import { track, type OrigemClubOferta } from '@/lib/analytics'
-import { AnuncioCard, ProdutoCard } from '@/components/marketplace/CardsVenda'
 import { carregarVitrine, embaralhar, type ItemVenda } from '@/lib/pcc/ofertas'
 
 /**
@@ -24,24 +22,6 @@ export function useVitrine(): ItemVenda[] | null {
     return () => { vivo = false }
   }, [])
   return itens
-}
-
-/** Quem esta logado: o card do Marketplace nao oferece "Comprar" no proprio anuncio. */
-function useEu(): string | null {
-  const [eu, setEu] = useState<string | null>(null)
-  useEffect(() => { supabase.auth.getSession().then(({ data }) => setEu(data.session?.user.id ?? null)) }, [])
-  return eu
-}
-
-const nada = () => {}
-
-/** Um card do Marketplace, com o clique do Comprar medido por bloco. */
-export function CardVenda({ item, bloco }: { item: ItemVenda; bloco: OrigemClubOferta }) {
-  const eu = useEu()
-  const medir = () => track({ name: 'club_oferta_clique', properties: { bloco, tipo: item.ehProduto ? 'produto' : 'anuncio', preco: item.price } })
-  return item.ehProduto
-    ? <ProdutoCard card={item} comprar44 onComprar={medir} />
-    : <AnuncioCard card={item} userId={eu} userWhatsapp={null} onAction={nada} railMode comprar44 onComprar={medir} />
 }
 
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })

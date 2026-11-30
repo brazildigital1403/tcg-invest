@@ -353,6 +353,7 @@ export const FD_CSS = `
 @keyframes fv-toast{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 .fd-venda{display:flex;flex-direction:column;gap:6px;min-width:0}
 .fd-venda>*:last-child{flex:1}
+.fd-venda .mkv-foto{flex:1;min-height:140px}
 .fd-venda-t{align-self:flex-start;display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:999px;font-size:12px;font-weight:800;background:var(--ac-grad);color:var(--bx-brand-ink)}
 .fd-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 8px}
 .fd-c{position:relative;min-width:0;display:flex;flex-direction:column;scroll-margin-top:170px}

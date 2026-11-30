@@ -26,7 +26,7 @@ import {
   FolhaApoio, FolhaDenunciar, FolhaFiltro, FolhaIdeias, FolhaPostado, FolhaPostar, FolhaQuemApoiou, FolhaRegras, FolhaRetorno,
   type Filtro,
 } from './folhas'
-import { CardVenda, TrilhoVenda, useVitrine } from '../_comum/vendas'
+import { CV_CSS, TileVenda, TrilhoVenda, useVitrine } from '../_comum/vendas'
 import { ehAcessorio, ehCartaAvulsa, ehFichario, ehSelado, escolher, novosUsados, type ItemVenda } from '@/lib/pcc/ofertas'
 import MeusPosts from './meus'
 import Organizar from './organizar'
@@ -535,7 +535,7 @@ export default function FeedClient({ inicial, destaquesIniciais }: { inicial: Li
               <Fragment key={p.id}>
                 {(() => {
                   const o = ofertas.slots.get(posDe.get(p.id) ?? -1)
-                  return o ? <div className="fd-venda"><span className="fd-venda-t">{o.rotulo}</span><CardVenda item={o.item} bloco="feed_card" /></div> : null
+                  return o ? <div className="fd-venda"><span className="fd-venda-t">{o.rotulo}</span><TileVenda item={o.item} bloco="feed_card" /></div> : null
                 })()}
                 {carta(p)}
                 {/* Membro no celular: a escolha entra na grade do primeiro dia, depois da primeira fileira de quatro. */}
@@ -658,7 +658,7 @@ export default function FeedClient({ inicial, destaquesIniciais }: { inicial: Li
             else setFolha(null)
           }} />
       )}
-      <style>{FD_CSS + `
+      <style>{FD_CSS + CV_CSS + `
 @media (min-width:1024px){ .as:has(.fd) .as-wrap{max-width:1120px} }
 `}</style>
     </Casca>
