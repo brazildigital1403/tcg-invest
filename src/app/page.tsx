@@ -37,7 +37,6 @@ export const metadata: Metadata = {
 // ---- assets ----
 const IMG = (id: string) => `https://images.pokemontcg.io/${id}.png`
 const PROD = 'https://d1i787aglh9bmb.cloudfront.net/assets/img'
-const LOGO30 = `${PROD}/me-expansions/thirty/logo/ptbr/logo-no-video.png`
 
 const HERO_FLOAT = ['ex8/107', 'ex6/108']
 const HERO_MOCK = [
@@ -76,20 +75,12 @@ const POKEDEX = [
   { img: 'ex8/107', dex: '384', name: 'Rayquaza', tp: 'Dragão', tc: '#d97706', cards: 187, faixa: 'R$ 0,15 a R$ 39.999,95' },
 ]
 
-const PRODUTOS = [
-  { u: `${PROD}/me-expansions/thirty/products/pt-br/forest-packs-premium-binder-collection-large-up-2x.png`, l: 'Fichario Premium', t: '30 anos' },
-  { u: `${PROD}/me-expansions/thirty/products/pt-br/forest-packs-booster-bundle-box-large-up-2x.png`, l: 'Booster Bundle', t: '30 anos' },
-  { u: `${PROD}/me-expansions/me05/collections/pt-br/me05-etb-ptbr-2x.png`, l: 'Elite Trainer Box', t: 'selado' },
-  { u: `${PROD}/me-expansions/me04/collections/pt-br/me04-booster-display-ptbr-2x.png`, l: 'Display de Boosters', t: 'selado' },
-  { u: `${PROD}/me-expansions/me05/collections/pt-br/me05-booster-bundle-ptbr-2x.png`, l: 'Booster Bundle', t: 'selado' },
-  { u: `${PROD}/me-expansions/me03/collections/pt-br/me03-build-battle-en-2x.png`, l: 'Build and Battle', t: 'selado' },
-  { u: `${PROD}/sv-expansions/sv8dot5/collections/pt-br/sv8pt5-atb-ptbr-2x.png`, l: 'Trainer Box', t: 'selado' },
-  { u: `${PROD}/me-expansions/me03/collections/pt-br/me03-etb-en-2x.png`, l: 'Elite Trainer Box', t: 'selado' },
-  { u: `${PROD}/sv-expansions/sv3dot5/collections/pt-br/P8976_SV03pt5_3D_Booster_Bundle_Outer_Sleeve_PTBR-2x.png`, l: 'Booster Bundle', t: 'selado' },
-  { u: `${PROD}/me-expansions/me02/collections/pt-br/me02-etb-ptbr-2x.png`, l: 'Elite Trainer Box', t: 'selado' },
-  { u: `${PROD}/me-expansions/me04/collections/pt-br/me04-etb-ptbr-2x.png`, l: 'Elite Trainer Box', t: 'selado' },
-  { u: `${PROD}/me-expansions/me02/collections/pt-br/me02-build-battle-ptbr-2x.png`, l: 'Build and Battle', t: 'selado' },
-]
+// Faixa "Nao e so carta" (30/11/2026, decisao do Du): os selados, ficharios e acessorios A VENDA na Bynx, com link
+// para o produto. Antes eram 12 fotos oficiais puxadas de um CDN de terceiro, que passou a responder 403 em tudo.
+// Mesma regra de visibilidade do Marketplace: loja ativa, nao oculta, com Connect; produto ativo, com estoque e foto.
+type ProdutoHome = { u: string; l: string; preco: number; href: string }
+const MIN_PRODUTOS_HOME = 4
+
 const ETB_LOJA = `${PROD}/me-expansions/me05/collections/pt-br/me05-etb-ptbr-2x.png`
 
 const SIGNUP = '?auth=signup'
@@ -134,7 +125,7 @@ const PRECOS_VITRINE_FALLBACK: PrecosVitrine = { charizard: 1249, umbreon: 7990 
 const ID_CHARIZARD = 'base1-4'
 const ID_UMBREON = 'swsh7-215'
 
-async function getData(): Promise<{ up: Mover[]; down: Mover[]; marquee: string[]; pokedex: typeof POKEDEX; metricas: Metricas; vitrine: PrecosVitrine }> {
+async function getData(): Promise<{ up: Mover[]; down: Mover[]; marquee: string[]; pokedex: typeof POKEDEX; metricas: Metricas; vitrine: PrecosVitrine; produtos: ProdutoHome[] }> {
   const sb = getServiceSupabase()
   let up = FALLBACK_UP as Mover[]
   let down = FALLBACK_DOWN as Mover[]
@@ -142,6 +133,7 @@ async function getData(): Promise<{ up: Mover[]; down: Mover[]; marquee: string[
   let pokedex = POKEDEX
   let metricas = METRICAS_FALLBACK
   let vitrine = PRECOS_VITRINE_FALLBACK
+  let produtos: ProdutoHome[] = []
   if (sb) {
     try {
       const cols = 'name,set_name,image_small,preco_atual,pct'
@@ -198,7 +190,25 @@ async function getData(): Promise<{ up: Mover[]; down: Mover[]; marquee: string[
       // mantem fallback
     }
   }
-  return { up, down, marquee, pokedex, metricas, vitrine }
+  if (sb) {
+    // Bloco proprio: falha aqui nao derruba o resto da home, so esconde a faixa. Tabelas pequenas (dezenas de linhas).
+    try {
+      const { data: lojas } = await sb.from('lojas').select('id')
+        .eq('status', 'ativa').neq('oculta', true).eq('connect_charges_enabled', true)
+      const ids = (lojas || []).map(l => l.id)
+      if (ids.length) {
+        const { data } = await sb.from('loja_produtos').select('nome, slug, id, preco_cents, fotos')
+          .eq('ativo', true).gt('estoque', 0).in('loja_id', ids)
+          .order('created_at', { ascending: false }).limit(24)
+        produtos = (data || [])
+          .filter(p => Array.isArray(p.fotos) && p.fotos[0] && p.preco_cents > 0)
+          .map(p => ({ u: p.fotos[0] as string, l: p.nome, preco: p.preco_cents / 100, href: `/produto/${p.slug || p.id}` }))
+      }
+    } catch {
+      produtos = []
+    }
+  }
+  return { up, down, marquee, pokedex, metricas, vitrine, produtos }
 }
 
 function jsonLd() {
@@ -236,7 +246,7 @@ const IcChevL = () => (<svg className="ico" viewBox="0 0 24 24"><path d="M15 6l-
 const IcChevR = () => (<svg className="ico" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></svg>)
 
 export default async function HomePage() {
-  const { up, down, marquee, pokedex, metricas, vitrine } = await getData()
+  const { up, down, marquee, pokedex, metricas, vitrine, produtos } = await getData()
   // Contas dos mockups em centavos, com a comissao de verdade (prazo padrao de
   // 30 dias). O mockup antigo dizia "menos R$ 13,00" em R$ 189,90, que nao batia
   // com regra nenhuma da comissao.ts.
@@ -478,12 +488,14 @@ export default async function HomePage() {
               </div>
             </div>
           </div>
-          <div className="wrap" style={{ marginTop: 46 }}>
-            <div className="reveal" style={{ textAlign: 'center', fontSize: 13.5, color: 'var(--text-2)', marginBottom: 18 }}>Não é só carta. Selado, sleeve, fichário e Elite Trainer Box também vendem aqui.</div>
-            <div className="marquee reveal"><div className="prodtrack">
-              {[...PRODUTOS, ...PRODUTOS].map((p, i) => (<div key={i} className="prodtile"><img loading="lazy" src={p.u} alt={p.l} /><div className="pt-lab">{p.l}</div><div className="pt-tag">{p.t}</div></div>))}
-            </div></div>
-          </div>
+          {produtos.length >= MIN_PRODUTOS_HOME && (
+            <div className="wrap" style={{ marginTop: 46 }}>
+              <div className="reveal" style={{ textAlign: 'center', fontSize: 13.5, color: 'var(--text-2)', marginBottom: 18 }}>Não é só carta. Selado, sleeve, fichário e Elite Trainer Box também vendem aqui.</div>
+              <div className="marquee reveal"><div className="prodtrack">
+                {[...produtos, ...produtos].map((p, i) => (<Link key={i} href={p.href} className="prodtile" aria-hidden={i >= produtos.length || undefined} tabIndex={i >= produtos.length ? -1 : undefined}><img loading="lazy" decoding="async" src={p.u} alt={p.l} /><div className="pt-lab">{p.l}</div><div className="pt-tag">{brl(p.preco)}</div></Link>))}
+              </div></div>
+            </div>
+          )}
         </section>
 
         {/* POKEDEX */}
@@ -495,7 +507,6 @@ export default async function HomePage() {
               <p className="sec-sub center">Busca qualquer um dos 1.025 e vê todas as cartas dele, de toda coleção, com o valor de cada uma.</p>
             </div>
             <div className="pokedex reveal">
-              <img loading="lazy" decoding="async" className="pkx-logo" src={LOGO30} alt="30 anos de Pokémon" />
               <div className="pkx-head">
                 <span className="pkx-lens" />
                 <span className="pkx-lights"><i /><i /><i /></span>
@@ -655,5 +666,5 @@ const CSS = `.hm-root{background:#080a0f;color:#f0f0f0;font-family:var(--font-dm
   .fic{background:linear-gradient(135deg,rgba(var(--ac-1-rgb),.18),rgba(var(--ac-2-rgb),.10))}.hm-root .fcell{position:relative;overflow:hidden}.hm-root .fcell::after{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:var(--ac-grad);opacity:0;transition:opacity .2s ease}.hm-root .fcell:hover{border-color:rgba(var(--ac-1-rgb),.45)}.hm-root .fcell:hover::after{opacity:1}.hm-root /* POKEDEX device */
   .pokedex{background:linear-gradient(160deg,#e11d2b,#a91320);border:1px solid rgba(0,0,0,.35);border-radius:22px;padding:14px 14px 16px;box-shadow:0 40px 90px rgba(220,38,38,.16),inset 0 1px 0 rgba(255,255,255,.18);margin-top:40px}.hm-root .pkx-head{display:flex;align-items:center;gap:12px;padding:6px 6px 14px}.hm-root .pkx-lens{width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 32% 30%,#bfdbfe,#1d4ed8 72%);border:3px solid #f1f5f9;box-shadow:0 0 16px rgba(59,130,246,.7);flex-shrink:0;position:relative}.hm-root .pkx-lens::after{content:"";position:absolute;top:5px;left:6px;width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.9)}.hm-root .pkx-lights{display:flex;gap:6px}.hm-root .pkx-lights i{width:9px;height:9px;border-radius:50%;box-shadow:inset 0 0 2px rgba(0,0,0,.4)}.hm-root .pkx-lights i:nth-child(1){background:#f87171}.hm-root .pkx-lights i:nth-child(2){background:#fbbf24}.hm-root .pkx-lights i:nth-child(3){background:#34d399}.hm-root .pkx-title{font-size:12px;font-weight:800;letter-spacing:.08em;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.35)}.hm-root .pkx-live{margin-left:auto;font-size:10.5px;font-weight:800;color:#fff;background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.28);padding:4px 10px;border-radius:999px}@media(max-width:560px){.hm-root .pkx-title{font-size:10px}.hm-root .pkx-live{display:none}}.hm-root .pkx-screen{background:#0a0c11;border-radius:14px;padding:13px;border:1px solid rgba(0,0,0,.5);box-shadow:inset 0 2px 16px rgba(0,0,0,.65)}.hm-root .pkx-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}@media(max-width:820px){.hm-root .pkx-grid{grid-template-columns:1fr 1fr}}@media(max-width:520px){.hm-root .pkx-grid{grid-template-columns:1fr}}.hm-root .pkx-entry{position:relative;display:flex;gap:11px;align-items:center;background:var(--surface);border:1px solid var(--border);border-radius:11px;padding:10px;overflow:hidden;transition:transform .15s ease,border-color .15s ease}.hm-root .pkx-entry:hover{transform:translateY(-2px);border-color:var(--tc)}.hm-root .pkx-entry::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--tc)}.hm-root .pkx-entry img{width:44px;height:61px;object-fit:cover;border-radius:6px;flex-shrink:0;box-shadow:0 6px 16px rgba(0,0,0,.5)}.hm-root .pkx-e-info{min-width:0}.hm-root .pkx-e-top{display:flex;align-items:center;gap:7px;margin-bottom:2px}.hm-root .pkx-dex{font-size:10px;font-weight:800;color:var(--text-3);letter-spacing:.03em}.hm-root .pkx-type{font-size:9px;font-weight:800;padding:1px 8px;border-radius:999px;color:#0a0a0a;background:var(--tc)}.hm-root .pkx-e-name{font-size:14px;font-weight:800}.hm-root .pkx-e-meta{font-size:10.5px;color:var(--text-3);margin-top:1px}.hm-root .pkx-e-price{font-size:11.5px;font-weight:800;margin-top:3px}.hm-root .pkx-e-price b{background:var(--ac-grad);-webkit-background-clip:text;background-clip:text;color:transparent}.hm-root /* LOJISTA full section */
   .lojista-sec{--ac-1:#60a5fa;--ac-2:#a855f7;--ac-1-rgb:96,165,250;--ac-2-rgb:168,85,247;--ac-grad:linear-gradient(135deg,#60a5fa,#a855f7);position:relative;overflow:hidden}.hm-root .lojista-sec::before{content:"";position:absolute;inset:0;background:radial-gradient(720px 420px at 82% 16%,rgba(var(--ac-2-rgb),.15),transparent 60%),radial-gradient(600px 360px at 12% 74%,rgba(var(--ac-1-rgb),.13),transparent 55%);pointer-events:none}.hm-root .lojista-sec>.wrap{position:relative}.hm-root .lj-benefits{display:flex;flex-direction:column;gap:15px;margin:24px 0 8px}.hm-root .lj-b{display:flex;gap:12px;align-items:flex-start}.hm-root .lj-b .bic{width:40px;height:40px;border-radius:11px;background:rgba(var(--ac-1-rgb),.14);border:1px solid rgba(var(--ac-1-rgb),.30);display:flex;align-items:center;justify-content:center;color:var(--ac-1);flex-shrink:0}.hm-root .lj-b .bic .ico{width:20px;height:20px}.hm-root .lj-b b{font-size:14.5px;font-weight:800;display:block}.hm-root .lj-b span{font-size:12.5px;color:var(--text-3)}.hm-root /* pokedex 30 anos + produtos */
-  .pokedex{position:relative}.hm-root .pkx-logo{position:absolute;top:-16px;right:16px;height:46px;width:auto;z-index:3;filter:drop-shadow(0 5px 12px rgba(0,0,0,.55))}@media(max-width:560px){.hm-root .pkx-logo{height:34px;top:-12px;right:12px}}.hm-root .sf-c.prod .img{background:rgba(255,255,255,.05);display:flex;align-items:center;justify-content:center}.hm-root .sf-c.prod .img img{object-fit:contain;padding:7px;width:100%;height:100%}.hm-root .prodtrack{display:flex;gap:16px;width:max-content;animation:hmscroll 42s linear infinite}.hm-root .marquee:hover .prodtrack{animation-play-state:paused}.hm-root .prodtile{width:158px;flex-shrink:0;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:10px;transition:transform .2s ease}.hm-root .prodtile:hover{transform:translateY(-6px);border-color:var(--border-2)}.hm-root .prodtile img{width:100%;height:148px;object-fit:contain}.hm-root .prodtile .pt-lab{font-size:11.5px;font-weight:700;text-align:center;margin-top:8px}.hm-root .prodtile .pt-tag{font-size:9.5px;color:var(--text-3);text-align:center;margin-top:1px}.hm-root /* card lightbox */
+  .pokedex{position:relative}.hm-root .pkx-logo{position:absolute;top:-16px;right:16px;height:46px;width:auto;z-index:3;filter:drop-shadow(0 5px 12px rgba(0,0,0,.55))}@media(max-width:560px){.hm-root .pkx-logo{height:34px;top:-12px;right:12px}}.hm-root .sf-c.prod .img{background:rgba(255,255,255,.05);display:flex;align-items:center;justify-content:center}.hm-root .sf-c.prod .img img{object-fit:contain;padding:7px;width:100%;height:100%}.hm-root .prodtrack{display:flex;gap:16px;width:max-content;animation:hmscroll 42s linear infinite}.hm-root .marquee:hover .prodtrack{animation-play-state:paused}.hm-root .prodtile{display:block;color:inherit;text-decoration:none;width:158px;flex-shrink:0;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:10px;transition:transform .2s ease}.hm-root .prodtile:hover{transform:translateY(-6px);border-color:var(--border-2)}.hm-root .prodtile img{width:100%;height:148px;object-fit:contain}.hm-root .prodtile .pt-lab{font-size:11.5px;font-weight:700;text-align:center;margin-top:8px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:30px}.hm-root .prodtile .pt-tag{font-size:11px;font-weight:700;color:var(--text-2);text-align:center;margin-top:2px}.hm-root /* card lightbox */
   .track .mq{cursor:pointer}.hm-root .cardmodal{position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;gap:12px;padding:24px}.hm-root .cardmodal.open{display:flex}.hm-root .cm-backdrop{position:absolute;inset:0;background:rgba(4,6,10,.84);backdrop-filter:blur(6px);animation:hmcmfade .2s ease}@keyframes hmcmfade{from{opacity:0}to{opacity:1}}.hm-root .cm-inner{position:relative;z-index:1;animation:hmcmpop .25s cubic-bezier(.22,.61,.36,1)}@keyframes hmcmpop{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}.hm-root .cm-inner img{max-width:min(76vw,390px);max-height:86vh;border-radius:16px;box-shadow:0 40px 120px rgba(0,0,0,.75);display:block}.hm-root .cm-close{position:absolute;top:-14px;right:-14px;width:38px;height:38px;border-radius:50%;background:var(--card);border:1px solid var(--border-2);color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5)}.hm-root .cm-close .ico{width:18px;height:18px;stroke-width:2.4}.hm-root .cm-inner{display:flex;flex-direction:column;align-items:center;gap:12px;flex:0 1 auto;min-width:0}.hm-root .cm-count{font-size:13px;font-weight:700;color:#fff;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.16);padding:5px 14px;border-radius:999px;font-variant-numeric:tabular-nums}.hm-root .cm-nav{position:relative;z-index:5;flex:0 0 auto;width:48px;height:48px;border-radius:50%;background:var(--card);border:1px solid var(--border-2);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 10px 28px rgba(0,0,0,.55);transition:transform .15s ease,background .15s ease}.hm-root .cm-nav:hover{transform:scale(1.1);background:var(--surface-2)}.hm-root .cm-nav .ico{width:24px;height:24px;stroke-width:2.6}@media(max-width:600px){.hm-root .cm-nav{width:40px;height:40px}.hm-root .cm-nav .ico{width:20px;height:20px}.hm-root .cm-inner img{max-width:62vw}}@media(prefers-reduced-motion:reduce){.hm-root *{animation:none!important}.hm-root .reveal{opacity:1;transform:none;transition:none}}`
