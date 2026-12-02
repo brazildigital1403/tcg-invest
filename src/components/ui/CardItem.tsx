@@ -352,12 +352,20 @@ export default function CardItem({
 
              ATENCAO: o host precisa estar no `remotePatterns` do
              next.config.ts, senao a imagem some. A lista la foi levantada do
-             banco; set novo com host novo exige atualizar. */
+             banco; set novo com host novo exige atualizar.
+
+             ★ 02/12/2026 — `unoptimized` SO nas cartas do nosso storage do
+             Supabase. Os originais ja sao JPEG de ~350 px (31-37 KB) e o
+             otimizador entregava 22-27 KB: o corte custa ~12 KB por carta e
+             zera a conta de Image Optimization dessas imagens (~US$ 23-26/mes
+             de ~US$ 36). As do pokemontcg.io ficam otimizadas: os originais de
+             la sao PNG de ~162 KB, e a diferenca ali e de 9x. */
           <Image
             src={image}
             alt={imgAlt}
             width={245}
             height={342}
+            unoptimized={image.includes('/storage/v1/object/public/')}
             loading="lazy"
             sizes="(max-width: 768px) 45vw, 200px"
             style={{ width: '100%', height: 'auto', display: 'block', borderRadius: '18px 18px 0 0' }}
