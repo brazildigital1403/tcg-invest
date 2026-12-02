@@ -458,15 +458,19 @@ export default async function SetPage({
                 }}
               >
                 {card.image_small ? (
-                  /* next/image: esta grade chega a 766 cartas num set so, cada
-                     imagem servida no tamanho original (~184 KB no catalogo
-                     oficial). O otimizador entrega ~15 KB de WebP no tamanho
-                     que a grade usa. Continua lazy — so as visiveis baixam. */
+                  /* next/image: esta grade chega a 766 cartas num set so. As
+                     cartas do nosso storage do Supabase ja sao JPEG de ~350 px
+                     (31-37 KB) e o otimizador entregava 22-27 KB — o ganho era
+                     pequeno e cada imagem era cobrada como transformacao. Por
+                     isso `unoptimized` so nessas (02/12/2026). As do
+                     pokemontcg.io seguem otimizadas: o original de la e PNG de
+                     ~162 KB. Continua lazy — so as visiveis baixam. */
                   <Image
                     src={card.image_small}
                     alt={card.name + (card.number ? ' ' + numeroSobreTotal(card.number, set.printedTotal) : '') + ' — ' + (set.namePt || set.name)}
                     width={245}
                     height={342}
+                    unoptimized={card.image_small.includes('/storage/v1/object/public/')}
                     loading="lazy"
                     sizes="(max-width: 768px) 30vw, 160px"
                     style={{
