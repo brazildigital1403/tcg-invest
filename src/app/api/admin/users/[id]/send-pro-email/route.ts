@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { requireAdmin } from '@/lib/admin-auth'
 import { sendPurchaseConfirmationEmail } from '@/lib/email'
+import { normalizeTier } from '@/lib/plan'
 
 function supabaseAdmin() {
   return createClient(
@@ -31,8 +32,10 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     const u = users?.[0]
     if (!u?.email) return NextResponse.json({ error: 'Usuario sem email' }, { status: 404 })
 
-    const tipo = u.plano === 'anual' ? 'pro_anual' : 'pro_mensal'
-    await sendPurchaseConfirmationEmail(u.email, u.name || '', tipo)
+    const tipo = normalizeTier(u.plano) === 'pro_anual' ? 'pro_anual' : 'pro_mensal'
+    const envio = await sendPurchaseConfirmationEmail(u.email, u.name || '', tipo)
+    // O envio nao lanca erro quando o provedor recusa: sem olhar a resposta, a tela dizia "enviado".
+    if (envio.error) return NextResponse.json({ error: `O e-mail não saiu: ${envio.error.message}` }, { status: 502 })
 
     return NextResponse.json({ ok: true, to: u.email, tipo })
   } catch (err: any) {

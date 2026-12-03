@@ -34,6 +34,7 @@ type User = {
   trial_expires_at: string | null
   pro_expira_em: string | null
   scan_creditos: number | null
+  stripe_subscription_id?: string | null
   is_suspended: boolean
   suspended_at: string | null
   suspended_reason: string | null
@@ -326,7 +327,7 @@ export default function AdminUserDetail({ params }: { params: Promise<{ id: stri
 
   // ─── Ações ────────────────────────────────────────────────────────────────
 
-  async function doAction(action: string, value: any, successMsg: string) {
+  async function doAction(action: string, value: any, successMsg: string): Promise<boolean> {
     setBusy(true)
     try {
       const res = await fetch(`/api/admin/users/${id}`, {
@@ -336,12 +337,15 @@ export default function AdminUserDetail({ params }: { params: Promise<{ id: stri
       })
       if (!res.ok) {
         const err = await res.json().catch(() => ({}))
-        return showAlert(err.error || 'Erro ao executar ação.', 'error')
+        showAlert(err.error || 'Erro ao executar ação.', 'error')
+        return false
       }
       showAlert(successMsg, 'success')
       await load()
+      return true
     } catch {
       showAlert('Erro de rede ao executar ação.', 'error')
+      return false
     } finally {
       setBusy(false)
     }
@@ -372,7 +376,9 @@ export default function AdminUserDetail({ params }: { params: Promise<{ id: stri
 
   async function revokePro() {
     const ok = await showConfirm({
-      message: `Revogar Pro de ${user?.email}? O usuário voltará ao plano Free.`,
+      message: `Revogar Pro de ${user?.email}? O usuário voltará ao plano Free.${user?.stripe_subscription_id
+        ? '\n\nAtenção: esta conta tem assinatura ativa na Stripe. Revogar aqui NÃO cancela a cobrança, e o próximo aviso da Stripe pode religar o Pro. Cancele a assinatura na Stripe.'
+        : ''}`,
       danger: true, confirmLabel: 'Revogar',
     })
     if (!ok) return
@@ -412,11 +418,16 @@ export default function AdminUserDetail({ params }: { params: Promise<{ id: stri
     const ok = await showConfirm({ message: `Enviar o e-mail de boas-vindas PRO para ${user?.email}?` })
     if (!ok) return
     setBusy(true)
-    const res = await fetch(`/api/admin/users/${id}/send-pro-email`, { method: 'POST' })
-    setBusy(false)
-    const d = await res.json().catch(() => ({}))
-    if (!res.ok) return showAlert(d.error || 'Erro ao enviar e-mail.', 'error')
-    showAlert(`E-mail PRO enviado para ${d.to || user?.email}.`, 'success')
+    try {
+      const res = await fetch(`/api/admin/users/${id}/send-pro-email`, { method: 'POST' })
+      const d = await res.json().catch(() => ({}))
+      if (!res.ok) return showAlert(d.error || 'Erro ao enviar e-mail.', 'error')
+      showAlert(`E-mail PRO enviado para ${d.to || user?.email}.`, 'success')
+    } catch {
+      showAlert('Erro de rede ao enviar o e-mail. Confira no Resend antes de repetir.', 'error')
+    } finally {
+      setBusy(false)
+    }
   }
 
   // ─── A3: Editar dados ─────────────────────────────────────────────────────
@@ -430,25 +441,26 @@ export default function AdminUserDetail({ params }: { params: Promise<{ id: stri
       return showAlert('WhatsApp deve ter 10 ou 11 dígitos (só números).', 'warning')
     }
 
-    await doAction('edit_profile', {
+    const salvou = await doAction('edit_profile', {
       name:     editName,
       username: editUsername.toLowerCase(),
       city:     editCity,
       whatsapp: editWhatsapp.replace(/\D/g, ''), // salva só números
     }, 'Dados atualizados.')
-    setEditing(false)
+    if (salvou) setEditing(false)
   }
 
   // ─── A6: Suspender / Reativar ─────────────────────────────────────────────
 
   async function suspend() {
     const reason = await showPrompt({
-      message: `Suspender a conta de ${user?.email}? O usuário não poderá mais logar. Motivo (opcional, fica registrado):`,
+      message: `Suspender a conta de ${user?.email}?\n\nA pessoa é tirada das áreas logadas principais (Início, Coleção, Mercado, Pokédex, Minha conta, Loja, Suporte e Separadores). O login, os anúncios no ar e os leilões não são desligados.\n\nMotivo (opcional, fica registrado):`,
       placeholder: 'Violação de regras, suspeita de fraude...',
       multiline: true,
+      permitirVazio: true,
     })
     if (reason === null) return // cancelado
-    await doAction('suspend', { reason }, 'Conta suspensa. O usuário não poderá mais logar.')
+    await doAction('suspend', { reason }, 'Conta suspensa. Anúncios e leilões continuam no ar.')
   }
 
   async function unsuspend() {
