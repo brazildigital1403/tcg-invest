@@ -4,6 +4,9 @@ import { requireAdmin } from '@/lib/admin-auth'
 import { lerTudo } from '@/lib/lerTudo'
 import { bloqueiosDeExclusao } from '@/lib/adminExclusao'
 import { planoAoConceder } from '@/lib/plan'
+import { ticketsEsperando } from '@/lib/adminTickets'
+import { comFuso, maisRecente, situacaoPlano } from '@/lib/adminUsuarios'
+import { TICKET_ENCERRADO, type Ficha } from '@/lib/adminFicha'
 
 function supabaseAdmin() {
   return createClient(
@@ -12,7 +15,43 @@ function supabaseAdmin() {
   )
 }
 
-// ─── GET — detalhe completo do usuário ──────────────────────────────────────
+// ─── GET — ficha do usuario ─────────────────────────────────────────────────
+// Devolve campo a campo (antes era select('*'): CPF inteiro, ids da Stripe e token de descadastro iam para o
+// navegador). Formato em lib/adminFicha. Erro em qualquer consulta vira 500: falha nao pode virar "nao tem".
+
+type Erro = { message: string } | null
+
+function ok<T extends { error: Erro }>(r: T): T {
+  if (r.error) throw new Error(r.error.message)
+  return r
+}
+
+function idade(nascimento: string | null): number | null {
+  if (!nascimento) return null
+  const n = new Date(`${String(nascimento).slice(0, 10)}T12:00:00Z`)
+  if (isNaN(n.getTime())) return null
+  const hoje = new Date()
+  const anos = hoje.getUTCFullYear() - n.getUTCFullYear()
+  const antes = hoje.getUTCMonth() < n.getUTCMonth() || (hoje.getUTCMonth() === n.getUTCMonth() && hoje.getUTCDate() < n.getUTCDate())
+  return antes ? anos - 1 : anos
+}
+
+function endereco(u: Record<string, string | null>): string | null {
+  const rua = [u.logradouro, u.numero].filter(Boolean).join(', ')
+  const cidade = [u.city, u.uf].filter(Boolean).join('/')
+  if (!rua && !u.cep) return null
+  return [rua, u.complemento, u.bairro, cidade, u.cep ? `CEP ${u.cep}` : ''].filter(Boolean).join(' · ')
+}
+
+function origemCadastro(u: Record<string, string | null>): string | null {
+  const fonte = (u.signup_utm_source || '').trim()
+  if (fonte) return /^\d+$/.test(fonte) ? 'anúncio' : fonte
+  try {
+    return u.signup_referrer ? new URL(u.signup_referrer).hostname.replace(/^www\./, '') : null
+  } catch {
+    return null
+  }
+}
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   try {
@@ -20,74 +59,118 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     if (unauth) return unauth
 
     const { id } = await ctx.params
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: 'Usuário não encontrado' }, { status: 404 })
     const sb = supabaseAdmin()
 
-    const { data: users, error } = await sb
-      .from('users')
-      .select('*')
-      .eq('id', id)
-      .limit(1)
+    const { data: users, error } = await sb.from('users').select('*').eq('id', id).limit(1)
+    if (error) throw new Error(error.message)
+    const u = users?.[0]
+    if (!u) return NextResponse.json({ error: 'Usuário não encontrado' }, { status: 404 })
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    if (!users?.[0]) return NextResponse.json({ error: 'Usuário não encontrado' }, { status: 404 })
-
-    const user = users[0]
-
-    const now = Date.now()
-    const trialMs = user.trial_expires_at ? new Date(user.trial_expires_at).getTime() : 0
-    const isTrial = !user.is_pro && trialMs > now
-    const planoEfetivo = user.is_pro ? 'pro' : isTrial ? 'trial' : 'free'
-
-    // S32: adicionado last_sign_in_at (RPC auth.users) + total_anuncios + total_compras.
-    // 5 queries paralelas — 1 round-trip único.
     const [
-      cardRows,
-      { count: totalTickets },
-      { count: totalAnuncios },
-      { count: totalCompras },
-      authRes,
-      clubRes,
+      cartas, pastasRes, ativosRes, anunciosRes, ticketRows, esperando, pedidoRows, lojasRes,
+      conviteRes, emailRes, authRes, cotaRes, clubRes,
     ] = await Promise.all([
-      // Conta pela SOMA de quantity, igual a lista /admin/users. Antes esta
-      // ficha contava LINHAS: um usuario aparecia com 891 na lista e 229 aqui.
-      // Em paginas: acima de 1000 linhas o PostgREST cortava a soma sem avisar.
-      lerTudo<{ quantity: number | null }>((de, ate) => sb.from('user_cards').select('quantity').eq('user_id', id).order('id').range(de, ate)),
-      sb.from('tickets').select('id', { count: 'exact', head: true }).eq('user_id', id),
-      sb.from('marketplace')
-        .select('id', { count: 'exact', head: true })
-        .eq('user_id', id)
-        .eq('status', 'disponivel')
-        .is('removido_em', null),
-      sb.from('marketplace')
-        .select('id', { count: 'exact', head: true })
-        .eq('buyer_id', id)
-        .in('status', ['concluido', 'enviado', 'reservado', 'em_negociacao']),
+      // Soma de quantity, igual a lista. Em paginas: acima de 1000 linhas o PostgREST cortava a soma.
+      lerTudo<{ quantity: number | null; graduada: boolean | null }>((de, ate) => sb.from('user_cards').select('quantity, graduada').eq('user_id', id).order('id').range(de, ate)),
+      sb.from('pastas').select('id', { count: 'exact', head: true }).eq('user_id', id),
+      sb.from('marketplace').select('id', { count: 'exact', head: true }).eq('user_id', id).eq('status', 'disponivel').is('removido_em', null),
+      sb.from('marketplace').select('id', { count: 'exact', head: true }).eq('user_id', id),
+      lerTudo<any>((de, ate) => sb.from('tickets').select('id, subject, status, created_at, last_message_at').eq('user_id', id).order('created_at', { ascending: false }).order('id').range(de, ate)),
+      ticketsEsperando(sb, id),
+      lerTudo<any>((de, ate) => sb.from('pedidos')
+        .select('id, numero, comprador_user_id, item_nome, status, valor_item_cents, total_comprador_cents, valor_reembolsado_cents, created_at, pago_em, enviado_em, rastreio, reclamacao_aberta, em_disputa')
+        .or(`comprador_user_id.eq.${id},vendedor_user_id.eq.${id}`)
+        .order('created_at', { ascending: false }).order('id').range(de, ate)),
+      sb.from('lojas').select('id, nome, slug, plano, status').eq('owner_user_id', id).order('created_at'),
+      sb.from('convite_grupo_resgates').select('id', { count: 'exact', head: true }).eq('user_id', id),
+      sb.from('email_envios').select('enviado_em').eq('email', u.email).eq('template', 'purchase-confirmation').neq('status', 'falhou').order('enviado_em', { ascending: false }).limit(1),
       sb.rpc('admin_get_users_last_sign_in', { user_ids: [id] }),
+      sb.rpc('scan_cota_mensal', { p_plano: u.plano, p_is_pro: u.is_pro, p_pro_exp: u.pro_expira_em, p_trial: u.trial_expires_at }),
       // Poke Creators Club: se e Creator, desde quando, como entrou e o que falta no cadastro.
       sb.rpc('club_membro_json', { p_user: id }),
     ])
 
     const lastSignInAt =
-      (authRes.data as Array<{ id: string; last_sign_in_at: string | null }> | null)?.[0]?.last_sign_in_at || null
+      (ok(authRes).data as Array<{ id: string; last_sign_in_at: string | null }> | null)?.[0]?.last_sign_in_at || null
+    const sub = String(u.stripe_subscription_id || '')
+    const cpf = String(u.cpf || '').replace(/\D/g, '')
+    const vezSua = new Map(esperando.map(t => [t.ticket_id, t.desde]))
 
-    return NextResponse.json({
+    const ficha: Ficha = {
       user: {
-        ...user,
-        display_name: user.name || null,
-        plano_efetivo: planoEfetivo,
-        trial_days_left: isTrial ? Math.ceil((trialMs - now) / 86_400_000) : 0,
-        is_suspended: !!user.suspended_at,
-        last_sign_in_at: lastSignInAt,
+        ...situacaoPlano(u),
+        id: u.id,
+        email: u.email,
+        display_name: u.name || null,
+        username: u.username || null,
+        city: u.city || null,
+        whatsapp: u.whatsapp || null,
+        instagram: u.instagram || null,
+        tiktok: u.tiktok || null,
+        idade: idade(u.data_nascimento),
+        cpf_mascarado: cpf ? `***.***.***-${cpf.slice(-2)}` : null,
+        endereco: endereco(u),
+        perfil_publico: u.perfil_publico !== false,
+        created_at: comFuso(u.created_at) as string,
+        ultima_atividade: maisRecente(u.last_seen_at, lastSignInAt),
+        ultimo_login: lastSignInAt,
+        plano: u.plano || null,
+        is_pro: !!u.is_pro,
+        trial_expires_at: u.trial_expires_at || null,
+        pro_expira_em: u.pro_expira_em || null,
+        pro_origem: sub ? 'assinatura' : ok(conviteRes).count ? 'convite' : null,
+        assinatura_link: sub ? `https://dashboard.stripe.com/subscriptions/${encodeURIComponent(sub)}` : null,
+        is_suspended: !!u.suspended_at,
+        suspended_at: u.suspended_at || null,
+        suspended_reason: u.suspended_reason || null,
+        separadores_desbloqueado: !!u.separadores_desbloqueado,
+        scan_creditos: Number(u.scan_creditos) || 0,
+        scan_mensal_usados: Number(u.scan_mensal_usados) || 0,
+        scan_cota: cotaRes.error ? null : Number(cotaRes.data),
+        marketing_aceito: !!u.marketing_aceito,
+        origem_cadastro: origemCadastro(u),
       },
-      stats: {
-        total_cards:    cardRows.reduce((n: number, r: { quantity: number | null }) => n + (Number(r.quantity) || 0), 0),
-        total_tickets:  totalTickets  || 0,
-        total_anuncios: totalAnuncios || 0,
-        total_compras:  totalCompras  || 0,
+      resumo: {
+        cartas: cartas.reduce((n, r) => n + (Number(r.quantity) || 0), 0),
+        graduadas: cartas.reduce((n, r) => n + (r.graduada ? Number(r.quantity) || 0 : 0), 0),
+        pastas: ok(pastasRes).count || 0,
+        anuncios_ativos: ok(ativosRes).count || 0,
+        anuncios_total: ok(anunciosRes).count || 0,
       },
+      tickets: ticketRows.map(t => ({
+        id: t.id,
+        assunto: t.subject || null,
+        status: t.status,
+        criado_em: t.created_at,
+        ultima_em: t.last_message_at || null,
+        vez: TICKET_ENCERRADO.includes(t.status) ? 'encerrado' as const : vezSua.has(t.id) ? 'sua' as const : 'dele' as const,
+        desde: vezSua.get(t.id) || null,
+      })),
+      pedidos: pedidoRows.map(p => {
+        const compra = p.comprador_user_id === id
+        return {
+          id: p.id,
+          numero: p.numero ?? null,
+          papel: compra ? 'compra' as const : 'venda' as const,
+          item: p.item_nome || null,
+          status: p.status,
+          valor_cents: Number(compra ? p.total_comprador_cents : p.valor_item_cents) || 0,
+          reembolsado_cents: Number(p.valor_reembolsado_cents) || 0,
+          criado_em: p.created_at,
+          pago_em: p.pago_em || null,
+          enviado_em: p.enviado_em || null,
+          rastreio: p.rastreio || null,
+          disputa: !!(p.reclamacao_aberta || p.em_disputa),
+        }
+      }),
+      lojas: ok(lojasRes).data || [],
+      ultimo_email_pro: ok(emailRes).data?.[0]?.enviado_em || null,
       // Sem resposta (funcao ausente), a ficha esconde o bloco do Club em vez de quebrar.
       club: clubRes.error ? null : clubRes.data,
-    })
+    }
+
+    return NextResponse.json(ficha)
   } catch (err: any) {
     console.error('[admin/users/[id] GET]', err?.message)
     return NextResponse.json({ error: 'Erro interno' }, { status: 500 })
@@ -107,11 +190,12 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
 
     const sb = supabaseAdmin()
 
-    const { data: users } = await sb
+    const { data: users, error: lerErr } = await sb
       .from('users')
       .select('id, is_pro, scan_creditos, trial_expires_at, pro_expira_em, plano, suspended_at')
       .eq('id', id)
       .limit(1)
+    if (lerErr) return NextResponse.json({ error: lerErr.message }, { status: 500 })
     if (!users?.[0]) return NextResponse.json({ error: 'Usuário não encontrado' }, { status: 404 })
     const user = users[0]
 

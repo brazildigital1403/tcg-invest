@@ -13,19 +13,24 @@ import type { ReactNode } from 'react'
 
 const LARGURAS = { estreita: 1100, media: 1280, larga: 1380 } as const
 
-export function AdminPage({ titulo, subtitulo, acao, largura = 'estreita', children }: {
+export function AdminPage({ titulo, subtitulo, acao, antes, avatar, largura = 'estreita', children }: {
   titulo: string
   subtitulo?: ReactNode
   acao?: ReactNode
+  /** Acima do cabecalho: o caminho de volta de uma ficha. */
+  antes?: ReactNode
+  avatar?: ReactNode
   largura?: keyof typeof LARGURAS
   children: ReactNode
 }) {
   return (
     <div className="adm-page" style={{ maxWidth: LARGURAS[largura] }}>
+      {antes}
       <div className="adm-page-head">
+        {avatar}
         <div style={{ flex: 1, minWidth: 180 }}>
           <h1 className="adm-page-h1">{titulo}</h1>
-          {subtitulo && <p className="adm-page-sub">{subtitulo}</p>}
+          {subtitulo && <div className="adm-page-sub">{subtitulo}</div>}
         </div>
         {acao}
       </div>
