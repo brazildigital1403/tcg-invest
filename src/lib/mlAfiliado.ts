@@ -49,7 +49,7 @@ const linksAtivos = (chaves: string[]) => unstable_cache(
     return data || []
   },
   ['ml-afiliado-links-v1'],
-  { revalidate: 3600, tags: chaves.map(tagMlAfiliado) },
+  { revalidate: 86400, tags: chaves.map(tagMlAfiliado) },
 )(chaves)
 
 // Resolve um link de afiliado do Mercado Livre pela chave (set_id, 'acessorios', etc.),
@@ -86,7 +86,7 @@ const produtosAtivos = (chaves: string[]) => unstable_cache(
     return data || []
   },
   ['ml-afiliado-produtos-v1'],
-  { revalidate: 3600, tags: chaves.map(tagMlAfiliado) },
+  { revalidate: 86400, tags: chaves.map(tagMlAfiliado) },
 )(chaves)
 
 // Lista de produtos de afiliado por chave (set_id, 'acessorios', etc.), caindo no

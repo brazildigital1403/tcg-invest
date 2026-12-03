@@ -364,7 +364,7 @@ const infoDoSet = unstable_cache(
     return { printed_total: data?.printed_total ?? null, name_pt: data?.name_pt ?? null }
   },
   ['carta-set-info-v2'],
-  { revalidate: 86400 },
+  { revalidate: 604800 },
 )
 
 /** "Raio Negro (Black Bolt)" quando ha nome em portugues; senao o nome como veio. */
@@ -529,7 +529,7 @@ const fetchCardData = cache(async function fetchCardData(idOrSlug: string): Prom
     vaiChamarApi
       ? comTeto(fetch(`https://api.pokemontcg.io/v2/cards/${idReal}`, {
           headers: { 'X-Api-Key': process.env.POKEMON_API_KEY || '' },
-          next: { revalidate: 86400, tags: [`card:${idReal}`] },
+          next: { revalidate: 604800, tags: [`card:${idReal}`] },
           // ★ TIMEOUT OBRIGATORIO (30/07/2026). O `.catch` abaixo pega ERRO,
           // nao PENDURA: sem signal, uma API de terceiro que nao responde
           // segura o Promise.all inteiro ate o maxDuration de 20s e a pagina
@@ -677,7 +677,7 @@ const relacionadasEmCache = unstable_cache(
     }
   },
   ['carta-relacionadas-v3'],
-  { revalidate: 86400 },
+  { revalidate: 604800 },
 )
 
 async function fetchRelatedCards(id: string): Promise<RelatedCards> {
@@ -705,7 +705,7 @@ const valiosasDoPokemonEmCache = unstable_cache(
     return (data || []).map(miniCard)
   },
   ['carta-pokemon-valiosas-v1'],
-  { revalidate: 86400 },
+  { revalidate: 604800 },
 )
 
 /** As 7 cartas mais caras do mesmo ilustrador. */
@@ -725,7 +725,7 @@ const doIlustradorEmCache = unstable_cache(
     return (data || []).map(miniCard)
   },
   ['carta-ilustrador-v1'],
-  { revalidate: 86400 },
+  { revalidate: 604800 },
 )
 
 /**
@@ -743,7 +743,7 @@ const historiaEmCache = unstable_cache(
     return data?.primeira_frase ?? null
   },
   ['carta-historia-v1'],
-  { revalidate: 86400 },
+  { revalidate: 604800 },
 )
 
 async function fetchHistoriaFrase(pokemonName: string | null): Promise<string | null> {
