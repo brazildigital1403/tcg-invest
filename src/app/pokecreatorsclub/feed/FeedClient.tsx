@@ -31,6 +31,8 @@ import { CV_CSS, TileVenda, TrilhoVenda, useVitrine } from '../_comum/vendas'
 import { ehAcessorio, ehCartaAvulsa, ehFichario, ehSelado, escolher, novosUsados, type ItemVenda } from '@/lib/pcc/ofertas'
 import MeusPosts from './meus'
 import Organizar from './organizar'
+import { TREND_CSS, useTrend } from './trend'
+import { TREND_ORG_CSS } from './trend-organizar'
 
 type Aba = 'para_ver' | 'recentes' | 'meus' | 'organizar'
 type Folhas =
@@ -91,6 +93,8 @@ export default function FeedClient({ inicial, destaquesIniciais }: { inicial: Li
   const membro = !!cadastro?.membro && !!cadastro.instagram && !cadastro.faltam.includes('instagram')
   const modo: 'visitante' | 'conta' | 'membro' = !logado ? 'visitante' : membro ? 'membro' : 'conta'
   const temaSemana = lista?.semana?.tema ?? null
+  // Calendario da trend (03/12/2026): o cartao e a folha; a leitura e publica.
+  const trend = useTrend({ logado, modo, entrar, avisar: (texto, erro) => setToast({ texto, erro }) })
 
   // Relogio do "ha 12 min".
   useEffect(() => {
@@ -572,6 +576,7 @@ export default function FeedClient({ inicial, destaquesIniciais }: { inicial: Li
     <>
       {/* Fora do Club o convite do topo ja chama para entrar; a lateral nao repete (pedido do Du, 28/11). */}
       {modo === 'membro' && <button type="button" className="as-btn pri cta" onClick={abrirPostar}><Ico n="plus" s={18} />Postar no feed</button>}
+      {trend.cartao}
       {cartaEscolha}
       {chegaram.length > 0 && (
         <div className="as-card" style={{ gap: 6 }}>
@@ -595,13 +600,14 @@ export default function FeedClient({ inicial, destaquesIniciais }: { inicial: Li
         <div className="fd-layout">
           <div className="fd-bd">
             {topo}
+            {naLista && trend.cartao && <div className="fd-so-cel">{trend.cartao}</div>}
             {filaChegaram}
             {cartaEscolha && (modo !== 'membro' || (naLista && !carregando && itens.length === 0)) && <div className="fd-so-cel">{cartaEscolha}</div>}
             {nav}
             {naLista && conteudoLista}
             {aba === 'meus' && <MeusPosts posts={meus} apoio={meuApoio} arroba={cadastro?.instagram ?? ''} agora={agora} onPostar={abrirPostar} onMudou={carregarMeus}
               onQuemApoiou={p => abrirQuem(p.id, p.rede, tituloPost(p))} />}
-            {aba === 'organizar' && organizador && <Organizar agora={agora} onMudou={() => carregar()} />}
+            {aba === 'organizar' && organizador && <Organizar agora={agora} onMudou={() => { carregar(); trend.recarregar() }} />}
             <div className="fd-fim-espaco fd-so-cel" />
           </div>
           <aside className="fd-aside" aria-label="Postar, escolha da semana e quem chegou">{lateral}</aside>
@@ -633,6 +639,7 @@ export default function FeedClient({ inicial, destaquesIniciais }: { inicial: Li
           ))}
       </div>
 
+      {trend.folhas}
       {folha?.t === 'ideias' && <FolhaIdeias p={folha.p} onFechar={() => setFolha(null)} onAbrir={folha.abrir ? () => abrirPeloBotao(folha.p) : undefined} />}
       {folha?.t === 'apoio' && <FolhaApoio p={folha.p} voltando={folha.voltando} onFechar={() => setFolha(null)} onMarcou={aoMarcar}
         onIdeias={p => setFolha({ t: 'ideias', p, abrir: false })} />}
@@ -659,7 +666,7 @@ export default function FeedClient({ inicial, destaquesIniciais }: { inicial: Li
             else setFolha(null)
           }} />
       )}
-      <style>{FD_CSS + CV_CSS + `
+      <style>{FD_CSS + CV_CSS + TREND_CSS + TREND_ORG_CSS + `
 @media (min-width:1024px){ .as:has(.fd) .as-wrap{max-width:1120px} }
 `}</style>
     </Casca>

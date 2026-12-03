@@ -13,6 +13,7 @@ import { Folha } from '../_comum/calendario'
 import { Ico } from '../amigo-secreto/estilo'
 import { MOTIVOS_DENUNCIA, MOTIVOS_TIRAR, REDES, TEMAS, erroFeed, haQuanto, linkFeed, motivoFora, type Destaques, type ListaFeed, type ListaOrganizar, type MotivoTirar, type PostFeed } from '@/lib/pcc/feed'
 import { JanelaCarta, tituloPost } from './comum'
+import OrganizarTrend from './trend-organizar'
 
 const URL_FEED = 'https://bynx.gg/pokecreatorsclub/feed'
 
@@ -88,6 +89,8 @@ export default function Organizar({ agora, onMudou }: { agora: number; onMudou: 
   return (
     <div className="fd-cab" style={{ gap: 12 }}>
       {aviso && <div className="fd-falha vermelho" role="alert"><Ico n="alert" s={16} />{aviso}</div>}
+
+      <OrganizarTrend onMudou={onMudou} />
 
       <section className="as-card" aria-label="Fila da organização">
         <div className="as-k">Fila</div>
