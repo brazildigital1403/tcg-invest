@@ -13,7 +13,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '@/lib/supabaseClient'
-import { BUCKET_CAPAS, linkSeguro, type Trend, type TrendPost } from '@/lib/pcc/trends'
+import { BUCKET_CAPAS, linkSeguro, redeDoLink, type Trend, type TrendPost } from '@/lib/pcc/trends'
 import { Ico } from './amigo-secreto/estilo'
 
 const ANGULOS = [135, 200, 160, 225, 110, 185, 150, 240]
@@ -47,7 +47,7 @@ const Seta = ({ dir }: { dir: 'e' | 'd' }) => (
 function CardPost({ p, i, pele }: { p: TrendPost; i: number; pele: Pele | null }) {
   const href = linkSeguro(p.link)
   const arte = `radial-gradient(at 28% 18%, rgba(var(--ac-1-rgb),.32), transparent 55%), radial-gradient(at 82% 82%, rgba(239,68,68,.30), transparent 52%), linear-gradient(${ANGULOS[i % ANGULOS.length]}deg, #171a22, #0c0e13)`
-  const rotulo = p.tipo === 'reel' ? 'Reel' : 'Post'
+  const rotulo = p.tipo === 'reel' ? 'Reel' : p.tipo === 'video' ? 'Vídeo' : 'Post'
   const conteudo = (
     <>
       {p.capa
@@ -70,7 +70,7 @@ function CardPost({ p, i, pele }: { p: TrendPost; i: number; pele: Pele | null }
   return (
     <article className="tr-card">
       {href
-        ? <a className="tr-capa" href={href} target="_blank" rel="noopener noreferrer" aria-label={`Ver o ${rotulo.toLowerCase()} de ${p.nome} no Instagram`}>{conteudo}</a>
+        ? <a className="tr-capa" href={href} target="_blank" rel="noopener noreferrer" aria-label={`Ver o ${rotulo.toLowerCase()} de ${p.nome} no ${redeDoLink(href)}`}>{conteudo}</a>
         : <div className="tr-capa">{conteudo}</div>}
     </article>
   )

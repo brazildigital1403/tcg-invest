@@ -3,6 +3,7 @@
 // Calendario da trend, lado da organizacao (papel 'feed'), etapas 1 e 2 (03/12/2026).
 // Etapa 2: quem avisou que nao consegue postar aparece no resumo; a organizacao chama alguem da lista
 // de espera, deixa a vez vaga ou mantem.
+// Etapa 3: historico de participacao por pessoa, somando todas as trends de calendario.
 // Um bloco dentro de "Organizar": abrir as inscricoes, ver quem quer participar, montar e publicar.
 // Montar e mexer na ORDEM da fila: os horarios do dia se repetem, um dia depois do outro, a partir
 // do comeco. Tocar em uma linha abre as acoes no lugar (sem folha sobre folha).
@@ -13,7 +14,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '@/lib/supabaseClient'
 import {
   BUCKET_TREND, HORARIOS_PADRAO, diaExtenso, diaTitulo, erroTrend, gerarVezes, horaCurta, nomeDaVez, porDia, quandoAtualizou,
-  textoCalendario, textoConvite, type Ocupante, type TrendOrg,
+  textoCalendario, textoConvite, type HistoricoTrend, type Ocupante, type TrendOrg,
 } from '@/lib/pcc/trend'
 import { Ico } from '../amigo-secreto/estilo'
 import { ListaCalendario, Rosto, urlCapaTrend } from './trend'
@@ -383,10 +384,65 @@ function ResumoTrend({ trend, hoje, onMontar, onEncerrou, onResolveu }: {
   )
 }
 
+// ── Historico de participacao ───────────────────────────────────────────────
+
+function Historico({ versao }: { versao: number }) {
+  const [h, setH] = useState<HistoricoTrend | null>(null)
+  const [aberto, setAberto] = useState(false)
+  useEffect(() => {
+    let vivo = true
+    supabase.rpc('club_trend_historico').then(({ data, error }) => { if (vivo && !error) setH(data as HistoricoTrend) })
+    return () => { vivo = false }
+  }, [versao])
+  if (!h || h.trends.length === 0) return null
+  const n = (q: number, um: string, mais: string) => `${q} ${q === 1 ? um : mais}`
+  return (
+    <section className="as-card" aria-label="Histórico das trends">
+      <div className="as-k">Histórico das trends</div>
+      <p className="fd-cal-viz">{n(h.trends.length, 'trend com calendário', 'trends com calendário')}, {n(h.pessoas.length, 'pessoa', 'pessoas')}. Só a organização vê.</p>
+      {aberto && (
+        <>
+          <h3 className="fd-cal-sub">Por pessoa</h3>
+          <ul className="fd-cal-l">
+            {h.pessoas.map(p => (
+              <li key={p.arroba} className="fd-cal-hist">
+                <Rosto v={{ arroba: p.arroba, nome: null }} />
+                <span className="q">
+                  <b>@{p.arroba}</b>
+                  <small>
+                    {n(p.trends, 'trend', 'trends')} · postou {p.postou}
+                    {p.avisou > 0 ? ` · avisou que não conseguia ${p.avisou}` : ''}
+                    {p.nao_postou > 0 ? ` · deixou passar ${p.nao_postou}` : ''}
+                    {p.a_postar > 0 ? ` · ${p.a_postar} por vir` : ''}
+                  </small>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <h3 className="fd-cal-sub">Por trend</h3>
+          <ul className="fd-cal-l">
+            {h.trends.map(t => (
+              <li key={t.id} className="fd-cal-hist">
+                <span className="q">
+                  <b>{t.titulo}</b>
+                  <small>Começou em {diaExtenso(t.inicio)} · {t.postaram} de {n(t.vezes, 'vez', 'vezes')} com post{t.cal_status === 'encerrado' ? ' · encerrada' : ''}</small>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <button type="button" className="as-btn" style={{ marginTop: 8 }} aria-expanded={aberto} onClick={() => setAberto(a => !a)}>{aberto ? 'Fechar o histórico' : 'Ver o histórico'}</button>
+    </section>
+  )
+}
+
 export default function OrganizarTrend({ onMudou }: { onMudou: () => void }) {
   const [dados, setDados] = useState<TrendOrg | null>(null)
   const [falhou, setFalhou] = useState('')
   const [editando, setEditando] = useState(false)
+  const [versao, setVersao] = useState(0)
+  const mudou = (d: TrendOrg) => { setDados(d); setVersao(v => v + 1); onMudou() }
 
   const carregar = useCallback(async () => {
     setFalhou('')
@@ -399,13 +455,17 @@ export default function OrganizarTrend({ onMudou }: { onMudou: () => void }) {
 
   if (falhou) return <div className="fd-falha vermelho" role="alert"><Ico n="alert" s={16} />{falhou}<button type="button" className="as-btn sm" onClick={carregar}>Tentar de novo</button></div>
   if (!dados) return null
-  if (!dados.trend) return <AbrirTrend hoje={dados.hoje} onAbriu={d => { setDados(d); onMudou() }} />
+  if (!dados.trend) return <><AbrirTrend hoje={dados.hoje} onAbriu={mudou} /><Historico versao={versao} /></>
   if (editando) {
     return <EditorTrend trend={dados.trend} hoje={dados.hoje} onFechar={() => setEditando(false)}
-      onSalvou={d => { setDados(d); onMudou() }} />
+      onSalvou={mudou} />
   }
-  return <ResumoTrend trend={dados.trend} hoje={dados.hoje} onMontar={() => setEditando(true)} onEncerrou={d => { setDados(d); onMudou() }}
-    onResolveu={d => { setDados(d); onMudou() }} />
+  return (
+    <>
+      <ResumoTrend trend={dados.trend} hoje={dados.hoje} onMontar={() => setEditando(true)} onEncerrou={mudou} onResolveu={mudou} />
+      <Historico versao={versao} />
+    </>
+  )
 }
 
 export const TREND_ORG_CSS = `
@@ -422,6 +482,10 @@ export const TREND_ORG_CSS = `
 .fd-cal-aus span,.fd-cal-aus small{font-size:13px;line-height:19px;color:var(--bx-text-2)}
 .fd-cal-aus small{margin-top:6px}
 .fd-cal-aus .as-btn.lnk{white-space:nowrap}
+.fd-cal-hist{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 0;border-bottom:1px solid var(--bx-border)}
+.fd-cal-hist .q{display:flex;flex-direction:column;min-width:0}
+.fd-cal-hist b{font-size:14.5px}
+.fd-cal-hist small{font-size:13px;line-height:19px;color:var(--bx-text-2)}
 .fd-cal-up{border:1px dashed var(--bx-border-2);border-radius:10px;min-height:76px;display:flex;align-items:center;gap:12px;padding:10px 12px;font-size:13px;color:var(--bx-text-2)}
 .fd-cal-up i{width:96px;height:54px;border-radius:7px;flex:none;background-color:var(--bx-surface-3);background-size:cover;background-position:center}
 .fd-cal-up b{display:block;color:var(--bx-text);font-size:14px}

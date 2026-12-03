@@ -4,6 +4,8 @@
 // 20261203100000_club_trend_calendario.sql); o navegador nunca le tabela.
 // Etapa 2: quem tem a vez envia o post (link e imagem) ou avisa que nao consegue postar; a organizacao
 // chama alguem da lista de espera (migration 20261203150000_club_trend_etapa2.sql).
+// Etapa 3: o calendario alimenta o carrossel de Trends da casa (club_trends_lista) e a organizacao
+// le o historico de participacao (migration 20261203170000_club_trend_etapa3.sql).
 // Quem participa aparece pelo @ (como no Feed); nome solto so para quem a organizacao digitou.
 
 import { erroFeed } from './feed'
@@ -64,6 +66,12 @@ export type TrendOrg = {
     espera: PessoaOrg[]
     vezes: VezOrg[]
   } | null
+}
+
+/** Historico de participacao nas trends de calendario (so a organizacao le). */
+export type HistoricoTrend = {
+  trends: { id: string; titulo: string; inicio: string; cal_status: 'publicado' | 'encerrado'; vezes: number; postaram: number }[]
+  pessoas: { arroba: string; trends: number; postou: number; avisou: number; nao_postou: number; a_postar: number }[]
 }
 
 /** Quem ocupa uma vez na montagem: membro (com @), nome digitado ou vaga aberta. */

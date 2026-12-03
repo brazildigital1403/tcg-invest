@@ -7,7 +7,8 @@ export type TrendPost = {
   nome: string
   /** Nome da pessoa por tras do perfil, quando e diferente do nome do card. */
   pessoa: string | null
-  tipo: 'post' | 'reel'
+  /** 'video' vem das trends de calendario: post fora do Instagram (TikTok, YouTube, Twitch). */
+  tipo: 'post' | 'reel' | 'video'
   link: string
   /** Caminho da capa no bucket club-fotos; sem capa, o card usa a inicial do nome. */
   capa: string | null
@@ -28,5 +29,8 @@ export type Trend = {
 
 export const BUCKET_CAPAS = 'club-fotos'
 
-/** So abre link de Instagram vindo do banco; qualquer outra coisa vira "sem link". */
-export const linkSeguro = (url: string) => /^https:\/\/(www\.)?instagram\.com\//.test(url) ? url : null
+/** So abre link das quatro redes vindo do banco (as trends de calendario trazem as outras tres); o resto vira "sem link". */
+export const linkSeguro = (url: string) => /^https:\/\/(www\.)?(instagram\.com|tiktok\.com|youtube\.com|twitch\.tv)\//.test(url) ? url : null
+
+/** Nome da rede do link, para o texto de acessibilidade. */
+export const redeDoLink = (url: string) => /tiktok\.com/.test(url) ? 'TikTok' : /youtube\.com/.test(url) ? 'YouTube' : /twitch\.tv/.test(url) ? 'Twitch' : 'Instagram'
