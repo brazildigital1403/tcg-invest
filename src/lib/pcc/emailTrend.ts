@@ -14,7 +14,7 @@ const FEED = `${BASE}/pokecreatorsclub/feed?utm_source=email&utm_medium=transaci
 type Vizinho = { dia: string; hora: string; arroba: string | null; nome: string | null }
 export type DadosEmailTrend = {
   id: string
-  tipo: 'vez' | 'mudou' | 'chamado' | 'liberada' | 'ausente' | null
+  tipo: 'vez' | 'mudou' | 'chamado' | 'lembrete' | 'liberada' | 'ausente' | null
   email?: string
   arroba?: string | null
   trend?: string
@@ -76,6 +76,13 @@ export function renderEmailTrend(d: DadosEmailTrend): { subject: string; html: s
     return { subject: s, html: casca(s, `${T}: você posta ${quando}.`, `Abriu uma vez e ${am('ela é sua')}.`,
       p(`${cap(`${eu}você estava na lista de espera da trend ${T} e a organização chamou você.`)}`) + vez('Sua vez', hora, dia)
       + p('O horário é compromisso. Se não der, avise pela página para a vez ir para outra pessoa.') + sair) }
+  }
+  if (d.tipo === 'lembrete') {
+    const s = `Hoje é a sua vez na trend, às ${hora}`
+    return { subject: s, html: casca(escapeHtml(s), `${T}: você posta hoje, às ${hora}.`, `Hoje é a ${am('sua vez')}.`,
+      p(`${cap(`${eu}hoje você posta na trend ${T}.`)}`) + vez('Hoje', hora, dia)
+      + p('Depois de postar, envie o link pela página. É ele que aparece no calendário e na casa do Club.')
+      + btn('Enviar meu post', CAL) + lnk('Não vou conseguir postar', CAL)) }
   }
   if (d.tipo === 'liberada') {
     const s = 'Sua vez na trend foi liberada'

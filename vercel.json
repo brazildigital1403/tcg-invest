@@ -47,6 +47,10 @@
     {
       "path": "/api/cron-pedidos-recebimento",
       "schedule": "17 * * * *"
+    },
+    {
+      "path": "/api/cron-trend-lembrete",
+      "schedule": "3 * * * *"
     }
   ],
   "functions": {
