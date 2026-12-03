@@ -92,7 +92,7 @@ export default function NovaConversaModal({
     setBuscando(true)
     const t = setTimeout(async () => {
       try {
-        const r = await fetch(`/api/admin/users?q=${encodeURIComponent(termo)}&perPage=8`)
+        const r = await fetch(`/api/admin/users?q=${encodeURIComponent(termo)}&perPage=8&leve=1`)
         const d = await r.json().catch(() => ({}))
         if (!vivo) return
         setAchados(Array.isArray(d.users) ? d.users : [])

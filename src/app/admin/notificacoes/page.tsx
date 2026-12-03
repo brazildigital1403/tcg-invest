@@ -54,7 +54,7 @@ export default function AdminNotificacoesPage() {
     setSearching(true)
     const t = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/admin/users?q=${encodeURIComponent(q)}&perPage=8`)
+        const res = await fetch(`/api/admin/users?q=${encodeURIComponent(q)}&perPage=8&leve=1`)
         const d = await res.json()
         setResults(res.ok ? (d.users || []) : [])
       } catch {
