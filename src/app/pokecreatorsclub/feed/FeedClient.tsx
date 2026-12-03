@@ -10,7 +10,7 @@
 // O gesto: abrir o post na rede (outra aba) e, na volta, a folha pergunta o que a pessoa fez.
 // A volta e lembrada no navegador (sessionStorage), porque o iPhone costuma recarregar a aba.
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '@/lib/supabaseClient'
 import { useAuthModal } from '@/components/auth/AuthModalProvider'
 import type { CadastroClub } from '@/lib/pcc/membro'
@@ -108,6 +108,26 @@ export default function FeedClient({ inicial, destaquesIniciais }: { inicial: Li
     const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => { setLogado(!!s); setNome(String(s?.user.user_metadata?.name || '')) })
     return () => sub.subscription.unsubscribe()
   }, [])
+
+  // Enquanto a sessao nao resolve, quem tem sessao guardada nao ve os boxes de visitante (um <style
+  // id="fd-sessao"> no <head>; na primeira carga quem poe e o script da page, na navegacao interna e aqui).
+  useLayoutEffect(() => {
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        if (!/^sb-.+-auth-token$/.test(localStorage.key(i) || '')) continue
+        if (!document.getElementById('fd-sessao')) {
+          const st = document.createElement('style')
+          st.id = 'fd-sessao'; st.textContent = '.fv-conv,.fd-fixa{visibility:hidden}'
+          document.head.appendChild(st)
+        }
+        break
+      }
+    } catch { /* sem localStorage: segue como visitante */ }
+    return () => document.getElementById('fd-sessao')?.remove()
+  }, [])
+  useEffect(() => {
+    if (logado === false || (logado && cadastro !== undefined)) document.getElementById('fd-sessao')?.remove()
+  }, [logado, cadastro])
 
   // Cadastro do Club e papeis: so com sessao.
   useEffect(() => {

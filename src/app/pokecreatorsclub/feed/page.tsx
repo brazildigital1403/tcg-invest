@@ -36,7 +36,17 @@ async function leituraInicial(): Promise<{ lista: ListaFeed; destaques: Destaque
   return { lista: l.data as ListaFeed, destaques: d.data as Destaques }
 }
 
+// Poe um <style> no <head> (e nao uma classe no <html>, que o React compara na hidratacao).
+const MARCA_SESSAO = "try{for(var i=0;i<localStorage.length;i++){if(/^sb-.+-auth-token$/.test(localStorage.key(i)||'')){if(!document.getElementById('fd-sessao')){var s=document.createElement('style');s.id='fd-sessao';s.textContent='.fv-conv,.fd-fixa{visibility:hidden}';document.head.appendChild(s)}break}}}catch(e){}"
+
 export default async function FeedPage() {
   const { lista, destaques } = await leituraInicial()
-  return <FeedClient inicial={lista} destaquesIniciais={destaques} />
+  // Quem ja tem sessao guardada no navegador nao ve o box de visitante piscar antes do "Oi, @...":
+  // o script roda antes do primeiro desenho e o FeedClient tira a marca quando a sessao resolve.
+  return (
+    <>
+      <script dangerouslySetInnerHTML={{ __html: MARCA_SESSAO }} />
+      <FeedClient inicial={lista} destaquesIniciais={destaques} />
+    </>
+  )
 }
