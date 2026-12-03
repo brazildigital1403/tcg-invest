@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { requireAdmin } from '@/lib/admin-auth'
+import { lerTudo, lerTudoPorIds } from '@/lib/lerTudo'
 import { valorCarta, acharPreco, COLUNAS_PRECO } from '@/lib/calcPatrimonio'
 
 function supabaseAdmin() {
@@ -20,16 +21,10 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     const { id } = await ctx.params
     const sb = supabaseAdmin()
 
-    const { data: cards, error } = await sb
-      .from('user_cards')
-      .select('*')
-      .eq('user_id', id)
-      .order('created_at', { ascending: false })
-      .limit(500)
+    // Todas as cartas (era .limit(500): quem tinha mais ficava com total e valor pela metade).
+    const cards = await lerTudo<any>((de, ate) => sb.from('user_cards').select('*').eq('user_id', id).order('created_at', { ascending: false }).order('id').range(de, ate))
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-
-    if (!cards || cards.length === 0) {
+    if (cards.length === 0) {
       return NextResponse.json({ cards: [], total_value: 0, total_cards: 0 })
     }
 
@@ -40,11 +35,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
 
     const priceMap: Record<string, any> = {}
     if (ids.length > 0) {
-      const { data: prices } = await sb
-        .from('pokemon_cards')
-        .select(COLUNAS_PRECO)
-        .in('id', ids)
-      for (const p of (prices as any[] | null) || []) {
+      const prices = await lerTudoPorIds<any>(ids, (lote, de, ate) => sb.from('pokemon_cards').select(COLUNAS_PRECO).in('id', lote).order('id').range(de, ate))
+      for (const p of prices) {
         priceMap[p.id] = p
       }
     }
@@ -72,7 +64,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
 
     return NextResponse.json({
       cards:       enriched,
-      total_cards: enriched.length,
+      // Soma de quantity, igual a lista e ao cabecalho da ficha (antes contava linhas).
+      total_cards: enriched.reduce((n: number, c: { quantity: number }) => n + c.quantity, 0),
       total_value: totalValue,
     })
   } catch (err: any) {

@@ -124,7 +124,7 @@ function UsersView() {
       if (filter) p.set('filter', filter)
       if (q.trim()) p.set('q', q.trim())
       p.set('page', '1')
-      p.set('perPage', '1000')
+      p.set('perPage', '2000')
 
       const res = await fetch(`/api/admin/users?${p}`)
       if (!res.ok) { setErro(true); return }

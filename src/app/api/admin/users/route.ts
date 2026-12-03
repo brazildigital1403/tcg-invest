@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { requireAdmin } from '@/lib/admin-auth'
+import { lerTudoPorIds } from '@/lib/lerTudo'
 
 function supabaseAdmin() {
   return createClient(
@@ -40,13 +41,14 @@ export async function GET(req: NextRequest) {
 
     // Creator: junta a linha de club_membros (uma por conta). No filtro Creators o
     // join e interno, entao so voltam (e so sao contados) os membros.
-    const buscar = async (comClube: boolean) => {
+    const buscar = async (comClube: boolean, de: number, ate: number) => {
       const join: string = !comClube ? '' : filter === 'creator' ? ', club_membros!inner(origem, created_at)' : ', club_membros(origem, created_at)'
       let query = sb
         .from('users')
         .select(`${COLUNAS}${join}`, { count: 'exact' })
         .order('created_at', { ascending: false })
-        .range(from, to)
+        .order('id')
+        .range(de, ate)
 
       if (q) {
         // S29 FIX (auditoria admin): sanitizar input pra evitar query injection.
@@ -70,12 +72,24 @@ export async function GET(req: NextRequest) {
       return await query
     }
 
-    let res = await buscar(true)
+    // O PostgREST corta em 1000 linhas: acima disso a lista vem em paginas.
+    const PAGINA = 1000
+    let comClube = true
+    let res = await buscar(comClube, from, Math.min(to, from + PAGINA - 1))
     // A tabela do Club ainda nao existe neste banco (migration 20261118160000 nao aplicada,
     // ou codigo no ar antes dela): a lista volta sem a marca de Creator em vez de quebrar.
     // No filtro Creators nao ha o que mostrar, e o erro segue.
-    if (res.error && filter !== 'creator' && /club_membros/i.test(res.error.message)) res = await buscar(false)
-    const { data, error, count } = res
+    if (res.error && filter !== 'creator' && /club_membros/i.test(res.error.message)) {
+      comClube = false
+      res = await buscar(comClube, from, Math.min(to, from + PAGINA - 1))
+    }
+    const { error, count } = res
+    const data: unknown[] = [...((res.data as unknown[] | null) ?? [])]
+    for (let de = from + PAGINA; !error && de <= to && data.length === de - from; de += PAGINA) {
+      const mais = await buscar(comClube, de, Math.min(to, de + PAGINA - 1))
+      if (mais.error) throw new Error(mais.error.message)
+      data.push(...((mais.data as unknown[] | null) ?? []))
+    }
 
     if (error) {
       console.error('[admin/users GET]', error.message)
@@ -86,7 +100,7 @@ export async function GET(req: NextRequest) {
     // S40: + contagem de tickets (abertos / total) por usuário.
     // 4 queries paralelas — adicionam 1 round-trip total, sem N+1.
     // O select e montado como texto (com ou sem o join do Club), entao o tipo vem daqui.
-    const linhas = (data ?? []) as unknown as LinhaUsuario[]
+    const linhas = data as unknown as LinhaUsuario[]
     const userIds = linhas.map(u => u.id)
 
     const lastSignInMap   = new Map<string, string | null>()
@@ -101,65 +115,57 @@ export async function GET(req: NextRequest) {
     const pokedexMap      = new Map<string, number>()
 
     if (userIds.length > 0) {
-      const [authRes, cardsRes, adsRes, ticketsRes, pastasRes, lojasRes, refsRes, pokedexRes] = await Promise.all([
-        sb.rpc('admin_get_users_last_sign_in', { user_ids: userIds }),
-        sb.from('user_cards')
-          .select('user_id, quantity, graduada')
-          .in('user_id', userIds),
-        sb.from('marketplace')
-          .select('user_id')
-          .in('user_id', userIds)
-          .eq('status', 'disponivel')
-          .is('removido_em', null),
-        sb.from('tickets')
-          .select('user_id, status')
-          .in('user_id', userIds),
-        sb.from('pastas')
-          .select('user_id')
-          .in('user_id', userIds),
-        sb.from('lojas')
-          .select('owner_user_id')
-          .in('owner_user_id', userIds),
-        sb.from('referrals')
-          .select('referrer_user_id')
-          .in('referrer_user_id', userIds),
-        sb.rpc('admin_pokedex_counts', { user_ids: userIds }),
+      // ★ Cada contagem le TODAS as linhas (em paginas e lotes de ids). Numa consulta so o PostgREST cortava em
+      // 1000 linhas sem erro: a coluna Cartas aparecia zerada para os cadastros novos (03/12/2026). Erro vira 500:
+      // numero parcial e pior que tela de erro.
+      type DeUsuario = { user_id: string | null }
+      const [authRows, cardRows, adRows, ticketRows, pastaRows, lojaRows, refRows, pokedexRows] = await Promise.all([
+        lerTudoPorIds<{ id: string; last_sign_in_at: string | null }>(userIds, lote => sb.rpc('admin_get_users_last_sign_in', { user_ids: lote }), 500),
+        lerTudoPorIds<DeUsuario & { quantity: number | null; graduada: boolean | null }>(userIds, (lote, de, ate) =>
+          sb.from('user_cards').select('user_id, quantity, graduada').in('user_id', lote).order('id').range(de, ate)),
+        lerTudoPorIds<DeUsuario>(userIds, (lote, de, ate) =>
+          sb.from('marketplace').select('user_id').in('user_id', lote).eq('status', 'disponivel').is('removido_em', null).order('id').range(de, ate)),
+        lerTudoPorIds<DeUsuario & { status: string | null }>(userIds, (lote, de, ate) =>
+          sb.from('tickets').select('user_id, status').in('user_id', lote).order('id').range(de, ate)),
+        lerTudoPorIds<DeUsuario>(userIds, (lote, de, ate) =>
+          sb.from('pastas').select('user_id').in('user_id', lote).order('id').range(de, ate)),
+        lerTudoPorIds<{ owner_user_id: string | null }>(userIds, (lote, de, ate) =>
+          sb.from('lojas').select('owner_user_id').in('owner_user_id', lote).order('id').range(de, ate)),
+        lerTudoPorIds<{ referrer_user_id: string | null }>(userIds, (lote, de, ate) =>
+          sb.from('referrals').select('referrer_user_id').in('referrer_user_id', lote).order('id').range(de, ate)),
+        lerTudoPorIds<{ user_id: string; capturados: number }>(userIds, lote => sb.rpc('admin_pokedex_counts', { user_ids: lote }), 500),
       ])
 
-      for (const r of (authRes.data as Array<{ id: string; last_sign_in_at: string | null }>) || []) {
-        lastSignInMap.set(r.id, r.last_sign_in_at)
-      }
-      for (const c of (cardsRes.data || []) as Array<{ user_id: string | null; quantity: number | null; graduada: boolean | null }>) {
+      for (const r of authRows) lastSignInMap.set(r.id, r.last_sign_in_at)
+      for (const c of cardRows) {
         if (!c.user_id) continue
         collectionMap.set(c.user_id, (collectionMap.get(c.user_id) || 0) + (Number(c.quantity) || 0))
         if (c.graduada) gradedMap.set(c.user_id, (gradedMap.get(c.user_id) || 0) + (Number(c.quantity) || 0))
       }
-      for (const a of (adsRes.data || []) as Array<{ user_id: string | null }>) {
+      for (const a of adRows) {
         if (!a.user_id) continue
         anuncioMap.set(a.user_id, (anuncioMap.get(a.user_id) || 0) + 1)
       }
-      for (const t of (ticketsRes.data || []) as Array<{ user_id: string | null; status: string | null }>) {
+      for (const t of ticketRows) {
         if (!t.user_id) continue
         ticketsTotalMap.set(t.user_id, (ticketsTotalMap.get(t.user_id) || 0) + 1)
         if (t.status === 'open') {
           ticketsOpenMap.set(t.user_id, (ticketsOpenMap.get(t.user_id) || 0) + 1)
         }
       }
-      for (const pf of (pastasRes.data || []) as Array<{ user_id: string | null }>) {
+      for (const pf of pastaRows) {
         if (!pf.user_id) continue
         pastasMap.set(pf.user_id, (pastasMap.get(pf.user_id) || 0) + 1)
       }
-      for (const l of (lojasRes.data || []) as Array<{ owner_user_id: string | null }>) {
+      for (const l of lojaRows) {
         if (!l.owner_user_id) continue
         lojasMap.set(l.owner_user_id, (lojasMap.get(l.owner_user_id) || 0) + 1)
       }
-      for (const r of (refsRes.data || []) as Array<{ referrer_user_id: string | null }>) {
+      for (const r of refRows) {
         if (!r.referrer_user_id) continue
         indicacoesMap.set(r.referrer_user_id, (indicacoesMap.get(r.referrer_user_id) || 0) + 1)
       }
-      for (const pk of (pokedexRes.data || []) as Array<{ user_id: string; capturados: number }>) {
-        pokedexMap.set(pk.user_id, pk.capturados || 0)
-      }
+      for (const pk of pokedexRows) pokedexMap.set(pk.user_id, pk.capturados || 0)
     }
 
     const now = Date.now()
