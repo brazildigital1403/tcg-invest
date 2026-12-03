@@ -4,6 +4,7 @@ import { useEffect, useState, use } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useAppModal } from '@/components/ui/useAppModal'
+import { normalizeTier, planoAoConceder } from '@/lib/plan'
 import { IconWarning, IconBolt } from '@/components/ui/Icons'
 import { ORIGEM_MEMBRO, type CadastroClub } from '@/lib/pcc/membro'
 
@@ -363,7 +364,8 @@ export default function AdminUserDetail({ params }: { params: Promise<{ id: stri
     if (!input) return
     const months = parseInt(input)
     if (!months || months < 1 || months > 60) return showAlert('Informe um número entre 1 e 60.', 'warning')
-    const ok = await showConfirm({ message: `Conceder Pro por ${months} ${months === 1 ? 'mês' : 'meses'} a ${user?.email}?` })
+    const plano = normalizeTier(planoAoConceder(user || {}, months)) === 'pro_anual' ? 'Pro anual' : 'Pro mensal'
+    const ok = await showConfirm({ message: `Conceder Pro por ${months} ${months === 1 ? 'mês' : 'meses'} a ${user?.email}? A conta fica no ${plano}.` })
     if (!ok) return
     await doAction('grant_pro', months, `Pro concedido por ${months} ${months === 1 ? 'mês' : 'meses'}.`)
   }
@@ -459,8 +461,22 @@ export default function AdminUserDetail({ params }: { params: Promise<{ id: stri
 
   async function deleteAccount() {
     if (!user) return
-    if (user.is_pro) {
-      return showAlert('Usuário com Pro ativo. Revogue o Pro primeiro (e cancele a assinatura no Stripe antes).', 'warning')
+
+    // Antes de qualquer pergunta: o que impede a exclusão
+    setBusy(true)
+    let bloqueios: string[]
+    try {
+      const res = await fetch(`/api/admin/users/${id}/exclusao`)
+      const d = await res.json().catch(() => ({}))
+      if (!res.ok || !Array.isArray(d.bloqueios)) return showAlert(d.error || 'Não deu para conferir os vínculos da conta. Nada foi apagado.', 'error')
+      bloqueios = d.bloqueios
+    } catch {
+      return showAlert('Erro de rede ao conferir a conta. Nada foi apagado.', 'error')
+    } finally {
+      setBusy(false)
+    }
+    if (bloqueios.length) {
+      return showAlert(`${user.email} não pode ser excluído agora:\n${bloqueios.join('\n')}`, 'warning')
     }
 
     // 1ª confirmação
@@ -482,17 +498,21 @@ export default function AdminUserDetail({ params }: { params: Promise<{ id: stri
     }
 
     setBusy(true)
-    const res = await fetch(`/api/admin/users/${id}`, {
-      method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ confirmEmail: typed.trim() }),
-    })
-    setBusy(false)
-    const d = await res.json()
-    if (!res.ok) return showAlert(d.error || 'Erro ao excluir.', 'error')
-
-    showAlert(d.warning || `Conta ${user.email} excluída permanentemente.`, 'success')
-    setTimeout(() => router.push('/admin/users'), 1500)
+    try {
+      const res = await fetch(`/api/admin/users/${id}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirmEmail: typed.trim() }),
+      })
+      const d = await res.json().catch(() => ({}))
+      if (!res.ok) return showAlert(d.error || 'Erro ao excluir.', 'error')
+      showAlert(`Conta ${user.email} excluída permanentemente.`, 'success')
+      setTimeout(() => router.push('/admin/users'), 1500)
+    } catch {
+      showAlert('Erro de rede durante a exclusão. Recarregue a ficha para ver o que aconteceu.', 'error')
+    } finally {
+      setBusy(false)
+    }
   }
 
   // ─── Render ───────────────────────────────────────────────────────────────

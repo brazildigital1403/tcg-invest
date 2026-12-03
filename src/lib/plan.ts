@@ -120,6 +120,17 @@ export function getPlanCaps(tier: PlanTier): PlanCaps {
   return { tier, ...MATRIZ[tier] }
 }
 
+// Valor de users.plano ao CONCEDER Pro pelo admin. Quem ja e anual (e nao venceu) continua anual, qualquer
+// que seja o prazo somado: ate 03/12/2026 dar 1 mes rebaixava para mensal e tirava os beneficios do anual.
+export function planoAoConceder(
+  row: { plano?: string | null; pro_expira_em?: string | null },
+  meses: number,
+): string {
+  const vencido = row.pro_expira_em ? new Date(row.pro_expira_em).getTime() < Date.now() : false
+  if (!vencido && normalizeTier(row.plano) === 'pro_anual') return row.plano as string
+  return meses >= 12 ? 'anual' : 'mensal'
+}
+
 export interface ResolvedPlan {
   caps: PlanCaps
   tier: PlanTier

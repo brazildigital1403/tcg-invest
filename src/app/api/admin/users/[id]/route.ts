@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { requireAdmin } from '@/lib/admin-auth'
 import { lerTudo } from '@/lib/lerTudo'
+import { bloqueiosDeExclusao } from '@/lib/adminExclusao'
+import { planoAoConceder } from '@/lib/plan'
 
 function supabaseAdmin() {
   return createClient(
@@ -124,7 +126,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
           : new Date()
         base.setMonth(base.getMonth() + months)
         patch.is_pro = true
-        patch.plano = months === 12 ? 'anual' : 'mensal'
+        patch.plano = planoAoConceder(user, months)
         patch.pro_expira_em = base.toISOString()
         break
       }
@@ -272,7 +274,7 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ id: stri
     // 1. Busca usuário pra validar o email de confirmação
     const { data: users } = await sb
       .from('users')
-      .select('id, email, is_pro')
+      .select('id, email')
       .eq('id', id)
       .limit(1)
     if (!users?.[0]) return NextResponse.json({ error: 'Usuário não encontrado' }, { status: 404 })
@@ -284,38 +286,27 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ id: stri
       }, { status: 400 })
     }
 
-    // 2. Segurança extra: se tiver assinatura Pro ativa, avisa pra cancelar o Stripe primeiro
-    if (user.is_pro) {
-      return NextResponse.json({
-        error: 'Usuário tem assinatura Pro ativa. Cancele a assinatura no Stripe primeiro, depois revogue o Pro aqui, e só então exclua.'
-      }, { status: 400 })
+    // 2. Nada e apagado enquanto houver qualquer bloqueio (assinatura, loja, leilao, pedido, parceiro...)
+    const bloqueios = await bloqueiosDeExclusao(sb, id)
+    if (bloqueios.length) {
+      return NextResponse.json({ error: `Esta conta não pode ser excluída:\n${bloqueios.join('\n')}`, bloqueios }, { status: 409 })
     }
 
-    // 3. Exclusão em cascata — ordem importa por causa de FK
-    // Apagamos explicitamente as tabelas "filhas" antes, caso não tenha cascade em todas
-    await sb.from('ticket_messages').delete().eq('sender_id', id)
-    await sb.from('tickets').delete().eq('user_id', id)
-    await sb.from('user_cards').delete().eq('user_id', id)
-    try { await sb.from('notifications').delete().eq('user_id', id) } catch {}
-    try { await sb.from('marketplace_listings').delete().eq('user_id', id) } catch {}
-    try { await sb.from('marketplace_ads').delete().eq('user_id', id) } catch {}
-
-    // 4. Apaga da tabela users
+    // 3. Um unico delete em users: cartas, anuncios e o resto saem em cascata NA MESMA transacao. Se alguma
+    //    chave estrangeira recusar, nada sai. Nao voltar a apagar tabela filha a mao antes daqui.
     const { error: uErr } = await sb.from('users').delete().eq('id', id)
     if (uErr) {
       console.error('[admin/users/[id] DELETE] users table:', uErr.message)
-      return NextResponse.json({ error: uErr.message }, { status: 500 })
+      return NextResponse.json({ error: `Nada foi apagado. O banco recusou a exclusão: ${uErr.message}` }, { status: 500 })
     }
 
-    // 5. Apaga do auth.users (Supabase Auth) — libera o email pra novo cadastro
+    // 4. Apaga do auth.users (libera o email pra novo cadastro). Tickets, avisos e pastas caem em cascata aqui.
     const { error: authErr } = await sb.auth.admin.deleteUser(id)
     if (authErr) {
-      // User da tabela users já foi apagado, mas o auth falhou. Loga e retorna sucesso parcial.
       console.error('[admin/users/[id] DELETE] auth.admin.deleteUser:', authErr.message)
       return NextResponse.json({
-        ok: true,
-        warning: `Dados apagados, mas conta de autenticação precisou ser removida manualmente: ${authErr.message}`,
-      })
+        error: `Exclusão incompleta: o perfil e as cartas saíram, mas o login continua. Remover no painel do Supabase. Motivo: ${authErr.message}`,
+      }, { status: 500 })
     }
 
     console.log(`[admin] Usuário ${user.email} (${id}) EXCLUÍDO permanentemente`)

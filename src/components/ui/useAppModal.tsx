@@ -160,7 +160,7 @@ export function ModalProvider({ children }: { children: ReactNode }) {
               </div>
               {/* body */}
               <div style={{ padding: '20px 28px 24px' }}>
-                <p style={{ fontSize: 15, color: 'rgba(255,255,255,0.65)', lineHeight: 1.6, marginBottom: 24 }}>
+                <p style={{ fontSize: 15, color: 'rgba(255,255,255,0.65)', lineHeight: 1.6, marginBottom: 24, whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>
                   {state.alertOpts?.message}
                 </p>
                 <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
@@ -185,7 +185,7 @@ export function ModalProvider({ children }: { children: ReactNode }) {
                   {o.icon || (isLink ? <svg width='16' height='16' viewBox='0 0 20 20' fill='none'><path d='M8 12.5l4-4a3.5 3.5 0 000-5l-.5-.5a3.5 3.5 0 00-5 5L8 9.5' stroke='currentColor' strokeWidth='1.4' strokeLinecap='round'/><path d='M12 7.5l-4 4a3.5 3.5 0 000 5l.5.5a3.5 3.5 0 005-5L12 10.5' stroke='currentColor' strokeWidth='1.4' strokeLinecap='round'/></svg> : <svg width='16' height='16' viewBox='0 0 20 20' fill='none'><path d='M4 14l8-8 3 3-8 8-4 1 1-4z' stroke='currentColor' strokeWidth='1.4' strokeLinecap='round' strokeLinejoin='round'/></svg>)}
                 </div>
                 <div>
-                  <p style={{ fontSize: 16, fontWeight: 700, letterSpacing: '-0.02em' }}>{o.message}</p>
+                  <p style={{ fontSize: 16, fontWeight: 700, letterSpacing: '-0.02em', whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>{o.message}</p>
                   {o.hint && <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.35)', marginTop: 3 }}>{o.hint}</p>}
                 </div>
               </div>
@@ -256,7 +256,7 @@ export function ModalProvider({ children }: { children: ReactNode }) {
 
               {/* body */}
               <div style={{ padding: '20px 28px 24px' }}>
-                <p style={{ fontSize: 15, color: 'rgba(255,255,255,0.65)', lineHeight: 1.6, marginBottom: o.description ? 8 : 24 }}>
+                <p style={{ fontSize: 15, color: 'rgba(255,255,255,0.65)', lineHeight: 1.6, marginBottom: o.description ? 8 : 24, whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>
                   {o.message}
                 </p>
                 {o.description && (
