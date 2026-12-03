@@ -2,7 +2,11 @@
 // Etapa 1: inscricoes ("Quero participar"), lista de espera, a organizacao monta e publica, e todo
 // mundo le, com ou sem conta. Tudo passa pelas funcoes club_trend_* (migration
 // 20261203100000_club_trend_calendario.sql); o navegador nunca le tabela.
+// Etapa 2: quem tem a vez envia o post (link e imagem) ou avisa que nao consegue postar; a organizacao
+// chama alguem da lista de espera (migration 20261203150000_club_trend_etapa2.sql).
 // Quem participa aparece pelo @ (como no Feed); nome solto so para quem a organizacao digitou.
+
+import { erroFeed } from './feed'
 
 export type Fase = 'inscricoes' | 'montando' | 'publicado'
 
@@ -15,6 +19,14 @@ export type VezPublica = {
   nome: string | null
   vaga: boolean
   eu: boolean
+  /** So vem na vez de quem esta olhando. */
+  id: string | null
+  /** 'ausente' so chega para a propria pessoa; para o resto a vez segue 'marcada'. */
+  situacao: 'marcada' | 'postou' | 'ausente'
+  /** Link do post enviado. */
+  post: string | null
+  /** Imagem enviada com o post (caminho no bucket club-fotos). */
+  imagem: string | null
 }
 
 export type TrendAtual = {
@@ -37,7 +49,11 @@ export type TrendAtual = {
 }
 
 export type PessoaOrg = { user_id: string; arroba: string; em: string }
-export type VezOrg = { dia: string; hora: string; user_id: string | null; arroba: string | null; nome: string | null }
+export type VezOrg = {
+  dia: string; hora: string; user_id: string | null; arroba: string | null; nome: string | null
+  /** Vem do banco; a vez que a tela monta ainda nao tem. */
+  id?: string; situacao?: 'marcada' | 'postou' | 'ausente'; post?: string | null; ausente_em?: string | null; motivo?: string | null
+}
 export type TrendOrg = {
   hoje: string
   trend: {
@@ -159,5 +175,12 @@ export function erroTrend(msg?: string | null): string {
   if (m.includes('sem_vezes')) return 'Coloque pelo menos uma pessoa no calendário antes de publicar.'
   if (m.includes('vez_repetida')) return 'Tem dois nomes no mesmo dia e horário.'
   if (m.includes('vez_invalida')) return 'Alguma vez do calendário não está certa. Confira os nomes e tente de novo.'
-  return 'Não deu certo agora. Tente de novo em instantes.'
+  if (m.includes('vez_nao_encontrada')) return 'Essa vez mudou. Abra o calendário de novo.'
+  if (m.includes('ainda_nao')) return 'Dá para enviar o post a partir do dia da sua vez.'
+  if (m.includes('imagem_invalida')) return 'Não deu para usar essa imagem. Envie de novo.'
+  if (m.includes('ja_postou')) return 'Você já enviou o post dessa vez.'
+  if (m.includes('vez_passou')) return 'Essa vez já passou.'
+  if (m.includes('fora_da_espera')) return 'Essa pessoa não está mais na lista de espera.'
+  // O post da vez entra pelo Feed: os erros de link sao os de la.
+  return erroFeed(msg)
 }

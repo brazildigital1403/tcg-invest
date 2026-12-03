@@ -1,6 +1,8 @@
 'use client'
 
-// Calendario da trend, lado da organizacao (papel 'feed'), etapa 1 (03/12/2026).
+// Calendario da trend, lado da organizacao (papel 'feed'), etapas 1 e 2 (03/12/2026).
+// Etapa 2: quem avisou que nao consegue postar aparece no resumo; a organizacao chama alguem da lista
+// de espera, deixa a vez vaga ou mantem.
 // Um bloco dentro de "Organizar": abrir as inscricoes, ver quem quer participar, montar e publicar.
 // Montar e mexer na ORDEM da fila: os horarios do dia se repetem, um dia depois do outro, a partir
 // do comeco. Tocar em uma linha abre as acoes no lugar (sem folha sobre folha).
@@ -287,10 +289,21 @@ function EditorTrend({ trend, hoje, onSalvou, onFechar }: { trend: Trend; hoje: 
 
 // ── Resumo ──────────────────────────────────────────────────────────────────
 
-function ResumoTrend({ trend, hoje, onMontar, onEncerrou }: { trend: Trend; hoje: string; onMontar: () => void; onEncerrou: (d: TrendOrg) => void }) {
+function ResumoTrend({ trend, hoje, onMontar, onEncerrou, onResolveu }: {
+  trend: Trend; hoje: string; onMontar: () => void; onEncerrou: (d: TrendOrg) => void; onResolveu: (d: TrendOrg) => void
+}) {
   const [confirmar, setConfirmar] = useState(false)
   const [ocupado, setOcupado] = useState(false)
   const [erro, setErro] = useState('')
+  const ausentes = trend.vezes.filter(v => v.situacao === 'ausente' && v.id)
+  const postaram = trend.vezes.filter(v => v.situacao === 'postou').length
+  async function resolver(vez: string, acao: 'chamar' | 'vaga' | 'manter', user: string | null) {
+    setOcupado(true); setErro('')
+    const { data, error } = await supabase.rpc('club_trend_resolver_ausencia', { p_vez: vez, p_acao: acao, p_user: user })
+    setOcupado(false)
+    if (error) { setErro(erroTrend(error.message)); return }
+    onResolveu(data as TrendOrg)
+  }
   const publicado = trend.cal_status === 'publicado'
   const prazo = trend.inscricoes_ate ?? trend.inicio
   async function encerrar() {
@@ -306,11 +319,30 @@ function ResumoTrend({ trend, hoje, onMontar, onEncerrou }: { trend: Trend; hoje
       <span className="fd-cal-nome">{trend.titulo}</span>
       <p className="fd-cal-viz">
         {publicado
-          ? `Publicado${trend.atualizado_em ? `. Atualizado em ${quandoAtualizou(trend.atualizado_em)}` : ''}. ${trend.vezes.length} ${trend.vezes.length === 1 ? 'vez' : 'vezes'} no calendário.`
+          ? `Publicado${trend.atualizado_em ? `. Atualizado em ${quandoAtualizou(trend.atualizado_em)}` : ''}. ${trend.vezes.length} ${trend.vezes.length === 1 ? 'vez' : 'vezes'} no calendário${postaram ? `, ${postaram} com post enviado` : ''}.`
           : hoje <= prazo
             ? `Inscrições abertas até ${diaExtenso(prazo)}. Começa em ${diaExtenso(trend.inicio)}.`
             : `Inscrições fechadas. Começa em ${diaExtenso(trend.inicio)}.${trend.vezes.length ? ' Há um rascunho salvo.' : ''}`}
       </p>
+      {publicado && ausentes.length > 0 && (
+        <>
+          <h3 className="fd-cal-sub">{ausentes.length === 1 ? '1 pessoa avisou que não consegue postar' : `${ausentes.length} pessoas avisaram que não conseguem postar`}</h3>
+          {ausentes.map(v => (
+            <div key={v.id} className="fd-cal-aus">
+              <b>{nomeDaVez(v)}</b>
+              <span>{diaTitulo(v.dia)}, às {horaCurta(v.hora)}{v.motivo ? ` · Motivo: ${v.motivo}` : ''}</span>
+              <div className="fd-cal-linha">
+                {trend.espera.map(p => (
+                  <button key={p.user_id} type="button" className="as-btn" disabled={ocupado} onClick={() => resolver(v.id!, 'chamar', p.user_id)}>Chamar @{p.arroba}</button>
+                ))}
+                <button type="button" className="as-btn" disabled={ocupado} onClick={() => resolver(v.id!, 'vaga', null)}>Deixar a vez vaga</button>
+                <button type="button" className="as-btn lnk" disabled={ocupado} onClick={() => resolver(v.id!, 'manter', null)}>Manter a pessoa</button>
+              </div>
+              <small>{trend.espera.length ? 'Quem for chamado recebe um aviso com o dia e o horário. ' : 'Não há ninguém na lista de espera. '}Manter: a pessoa vai postar e o aviso some.</small>
+            </div>
+          ))}
+        </>
+      )}
       {!publicado && (
         <>
           <h3 className="fd-cal-sub">{trend.inscritos.length === 0 ? 'Ninguém na lista ainda' : trend.inscritos.length === 1 ? '1 pessoa quer participar' : `${trend.inscritos.length} pessoas querem participar`}</h3>
@@ -372,7 +404,8 @@ export default function OrganizarTrend({ onMudou }: { onMudou: () => void }) {
     return <EditorTrend trend={dados.trend} hoje={dados.hoje} onFechar={() => setEditando(false)}
       onSalvou={d => { setDados(d); onMudou() }} />
   }
-  return <ResumoTrend trend={dados.trend} hoje={dados.hoje} onMontar={() => setEditando(true)} onEncerrou={d => { setDados(d); onMudou() }} />
+  return <ResumoTrend trend={dados.trend} hoje={dados.hoje} onMontar={() => setEditando(true)} onEncerrou={d => { setDados(d); onMudou() }}
+    onResolveu={d => { setDados(d); onMudou() }} />
 }
 
 export const TREND_ORG_CSS = `
@@ -384,6 +417,11 @@ export const TREND_ORG_CSS = `
 .fd-cal-linha > .as-btn{width:auto;flex:1 1 auto}
 .fd-cal-linha > .as-btn.lnk{flex:none}
 .fd-cal-sub{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--bx-text-2);margin:16px 0 0;min-height:32px;display:flex;align-items:center;border-bottom:1px solid var(--bx-border)}
+.fd-cal-aus{display:flex;flex-direction:column;gap:2px;padding:12px 0;border-bottom:1px solid var(--bx-border)}
+.fd-cal-aus b{font-size:14.5px}
+.fd-cal-aus span,.fd-cal-aus small{font-size:13px;line-height:19px;color:var(--bx-text-2)}
+.fd-cal-aus small{margin-top:6px}
+.fd-cal-aus .as-btn.lnk{white-space:nowrap}
 .fd-cal-up{border:1px dashed var(--bx-border-2);border-radius:10px;min-height:76px;display:flex;align-items:center;gap:12px;padding:10px 12px;font-size:13px;color:var(--bx-text-2)}
 .fd-cal-up i{width:96px;height:54px;border-radius:7px;flex:none;background-color:var(--bx-surface-3);background-size:cover;background-position:center}
 .fd-cal-up b{display:block;color:var(--bx-text);font-size:14px}

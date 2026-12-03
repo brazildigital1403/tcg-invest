@@ -1,15 +1,17 @@
 'use client'
 
-// Calendario da trend no Feed (03/12/2026, pedido da Mika; mockup aprovado pelo Du). Etapa 1.
+// Calendario da trend no Feed (03/12/2026, pedido da Mika; mockup aprovado pelo Du). Etapas 1 e 2.
 // Um cartao no topo de "Recentes" (na coluna lateral, no computador) que muda com a fase:
 //   inscricoes: "Quero participar" (o unico laranja do cartao) e os rostos de quem ja entrou;
 //   montando: a organizacao esta montando;
 //   publicado: "Sua vez" para quem tem vez; "Trend em andamento" para todo mundo, com ou sem conta.
+// Etapa 2: no cartao "Sua vez", "Enviar meu post" (link e imagem) e "Nao vou conseguir postar".
 // O calendario abre em folha no celular e em painel a direita no computador. O dia de hoje vira cartas.
 // A hora e o eixo da lista; a linha da pessoa ganha fundo e a palavra "Você", sem cor de marca.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '@/lib/supabaseClient'
+import { lerLinkColado, motivoLinkRecusado } from '@/lib/pcc/feed'
 import { FEED } from '@/lib/pcc/rotas'
 import {
   BUCKET_TREND, diaExtenso, diaTitulo, erroTrend, horaCurta, nomeDaVez, porDia, quandoAtualizou,
@@ -22,7 +24,15 @@ import { inicial } from './comum'
 export const urlCapaTrend = (path: string) => supabase.storage.from(BUCKET_TREND).getPublicUrl(path).data.publicUrl
 
 type Modo = 'visitante' | 'conta' | 'membro'
-type VezLista = Pick<VezPublica, 'dia' | 'hora' | 'arroba' | 'nome'> & { vaga?: boolean; eu?: boolean }
+type VezLista = Pick<VezPublica, 'dia' | 'hora' | 'arroba' | 'nome'> & { vaga?: boolean; eu?: boolean; situacao?: VezPublica['situacao']; post?: string | null; imagem?: string | null }
+
+/** A vez que o cartao mostra: a proxima sem post; senao a de hoje em diante; senao uma que passou sem post. */
+export function minhaVez(t: TrendAtual): VezPublica | undefined {
+  const minhas = t.vezes.filter(v => v.eu)
+  return minhas.find(v => v.dia >= t.hoje && v.situacao !== 'postou')
+    ?? minhas.find(v => v.dia >= t.hoje)
+    ?? [...minhas].reverse().find(v => v.situacao !== 'postou')
+}
 
 export function Rosto({ v }: { v: { arroba: string | null; nome: string | null } }) {
   const quem = v.arroba || v.nome
@@ -41,13 +51,20 @@ export function ListaCalendario({ vezes, hoje, cartasHoje = false, fundo = false
             {ehHoje && cartasHoje
               ? (
                 <div className="fd-cal-hj">
-                  {d.vezes.map(v => (
-                    <div key={v.hora} className={`fd-cal-po${v.eu ? ' eu' : ''}`}>
-                      <span className="jan"><span className="hr">{horaCurta(v.hora)}</span>{v.arroba || v.nome ? inicial(v.arroba || v.nome || '') : ''}</span>
-                      <b>{nomeDaVez(v)}</b>
-                      <small>{v.eu ? 'Você' : v.arroba || v.nome ? 'Posta hoje' : 'Sem ninguém ainda'}</small>
-                    </div>
-                  ))}
+                  {d.vezes.map(v => {
+                    const miolo = (
+                      <>
+                        <span className={`jan${v.imagem ? ' img' : ''}`} style={v.imagem ? { backgroundImage: `url(${urlCapaTrend(v.imagem)})` } : undefined}>
+                          <span className="hr">{horaCurta(v.hora)}</span>{!v.imagem && (v.arroba || v.nome) ? inicial(v.arroba || v.nome || '') : ''}
+                        </span>
+                        <b>{nomeDaVez(v)}</b>
+                        <small>{v.post ? 'Ver o post' : v.situacao === 'postou' ? 'Postou' : v.eu ? 'Você' : v.arroba || v.nome ? 'Posta hoje' : 'Sem ninguém ainda'}</small>
+                      </>
+                    )
+                    return v.post
+                      ? <a key={v.hora} className={`fd-cal-po${v.eu ? ' eu' : ''}`} href={v.post} target="_blank" rel="noopener noreferrer">{miolo}</a>
+                      : <div key={v.hora} className={`fd-cal-po${v.eu ? ' eu' : ''}`}>{miolo}</div>
+                  })}
                 </div>
               )
               : (
@@ -57,7 +74,9 @@ export function ListaCalendario({ vezes, hoje, cartasHoje = false, fundo = false
                       <span className="h">{horaCurta(v.hora)}</span>
                       <Rosto v={v} />
                       <span className="n">{nomeDaVez(v)}</span>
-                      {v.eu ? <span className="voce">Você</span> : <span />}
+                      {v.post
+                        ? <a className="fd-cal-ver" href={v.post} target="_blank" rel="noopener noreferrer">Ver o post</a>
+                        : v.situacao === 'postou' ? <span className="voce">Postou</span> : v.eu ? <span className="voce">Você</span> : <span />}
                     </li>
                   ))}
                 </ul>
@@ -84,9 +103,10 @@ function Capa({ t, rotulo }: { t: TrendAtual; rotulo: string }) {
   return <div className="fd-cal-capa" style={{ backgroundImage: `url(${urlCapaTrend(t.capa)})` }}><span>{rotulo}</span></div>
 }
 
-function CartaoTrend({ t, modo, ocupado, onParticipar, onEntrar, onVer }: {
+function CartaoTrend({ t, modo, ocupado, onParticipar, onEntrar, onVer, onEnviar, onAusencia, onDesfazer }: {
   t: TrendAtual; modo: Modo; ocupado: boolean
   onParticipar: (quero: boolean) => void; onEntrar: () => void; onVer: () => void
+  onEnviar: () => void; onAusencia: () => void; onDesfazer: () => void
 }) {
   if (t.fase !== 'publicado') {
     const aberta = t.fase === 'inscricoes'
@@ -134,7 +154,7 @@ function CartaoTrend({ t, modo, ocupado, onParticipar, onEntrar, onVer }: {
     )
   }
 
-  const minha = t.vezes.find(v => v.eu && v.dia >= t.hoje)
+  const minha = minhaVez(t)
   if (minha) {
     const k = t.vezes.indexOf(minha)
     const antes = t.vezes.slice(0, k).reverse().find(v => v.arroba || v.nome)
@@ -143,7 +163,7 @@ function CartaoTrend({ t, modo, ocupado, onParticipar, onEntrar, onVer }: {
     return (
       <section className="fd-cal-card" aria-label="Sua vez na trend">
         <Capa t={t} rotulo={`Trend: ${t.titulo}`} />
-        <span className="fd-cal-ey porvir">Sua vez</span>
+        <span className="fd-cal-ey porvir">{minha.dia < t.hoje ? 'Sua vez passou' : 'Sua vez'}</span>
         <div className="fd-cal-quando"><span className="h">{horaCurta(minha.hora)}</span><span className="d">{minha.dia === t.hoje ? 'hoje, ' : ''}{diaExtenso(minha.dia)}</span></div>
         {(antes || depois) && (
           <p className="fd-cal-viz">
@@ -152,6 +172,29 @@ function CartaoTrend({ t, modo, ocupado, onParticipar, onEntrar, onVer }: {
           </p>
         )}
         <span className="fd-cal-nota">{t.capa ? '' : `Trend: ${t.titulo} · `}Horários de Brasília</span>
+        {minha.situacao === 'postou'
+          ? (
+            <>
+              <span className="fd-cal-in"><Ico n="check" s={16} />Post enviado</span>
+              {minha.post && <a className="as-btn" href={minha.post} target="_blank" rel="noopener noreferrer">Ver o meu post</a>}
+              <button type="button" className="as-btn lnk" onClick={onEnviar}>Trocar o link ou a imagem</button>
+            </>
+          )
+          : minha.situacao === 'ausente'
+            ? (
+              <>
+                <p className="fd-cal-viz"><b>Você avisou que não consegue postar.</b> A organização decide o que fazer com a vez e você recebe um aviso.</p>
+                <button type="button" className="as-btn" disabled={ocupado} onClick={onDesfazer}>Desfazer o aviso</button>
+              </>
+            )
+            : (
+              <>
+                {minha.dia <= t.hoje
+                  ? <button type="button" className="as-btn pri cta" onClick={onEnviar}>Enviar meu post</button>
+                  : <p className="fd-cal-viz">No dia da sua vez, você envia o link do post por aqui.</p>}
+                {minha.dia >= t.hoje && <button type="button" className="as-btn lnk" onClick={onAusencia}>Não vou conseguir postar</button>}
+              </>
+            )}
         <button type="button" className="as-btn" onClick={onVer}>Ver o calendário da trend</button>
       </section>
     )
@@ -200,12 +243,108 @@ function FolhaCalendario({ t, onFechar }: { t: TrendAtual; onFechar: () => void 
   )
 }
 
+function FolhaEnviar({ vez, onFechar, onFeito }: { vez: VezPublica; onFechar: () => void; onFeito: (t: TrendAtual) => void }) {
+  const [url, setUrl] = useState(vez.post ?? '')
+  const [imagem, setImagem] = useState<string | null>(vez.imagem)
+  const [subindo, setSubindo] = useState(false)
+  const [ocupado, setOcupado] = useState(false)
+  const [confirma, setConfirma] = useState(false)
+  const [erro, setErro] = useState('')
+  const ref = useRef<HTMLInputElement | null>(null)
+
+  async function subir(f: File | undefined) {
+    if (!f) return
+    setErro('')
+    const ext = f.type === 'image/png' ? 'png' : f.type === 'image/webp' ? 'webp' : f.type === 'image/jpeg' ? 'jpg' : null
+    if (!ext) { setErro('Envie uma imagem JPG, PNG ou WebP.'); return }
+    if (f.size > 3 * 1024 * 1024) { setErro('A imagem passa de 3 MB. Envie uma menor.'); return }
+    const { data: s } = await supabase.auth.getSession()
+    const uid = s.session?.user.id
+    if (!uid) { setErro('Entre na sua conta para continuar.'); return }
+    setSubindo(true)
+    const caminho = `${uid}/trend-${crypto.randomUUID()}.${ext}`
+    const { error } = await supabase.storage.from(BUCKET_TREND).upload(caminho, f, { contentType: f.type, cacheControl: '31536000' })
+    setSubindo(false)
+    if (error) { setErro('Não deu para enviar a imagem agora.'); return }
+    setImagem(caminho)
+  }
+
+  async function enviar() {
+    const lido = lerLinkColado(url)
+    if (!lido) { setErro(motivoLinkRecusado(url)); return }
+    setOcupado(true); setErro('')
+    const { data, error } = await supabase.rpc('club_trend_enviar_post', {
+      p_vez: vez.id, p: { url: url.trim(), formato: lido.formato, imagem, confirmo_arroba: confirma },
+    })
+    setOcupado(false)
+    if (error) {
+      if (error.message.includes('arroba_diferente')) { setConfirma(true); setErro('O @ do vídeo é diferente do seu @ no Club. Se o vídeo é seu, toque em "Confirmar e enviar".'); return }
+      setErro(erroTrend(error.message)); return
+    }
+    onFeito((data as { trend: TrendAtual }).trend)
+  }
+
+  return (
+    <Folha titulo="Enviar meu post" onFechar={onFechar}>
+      <p className="fd-cal-meta">Sua vez: {diaExtenso(vez.dia)}, às {horaCurta(vez.hora)}. O post aparece no calendário e no Feed do Club.</p>
+      <div className="fd-cal-campo">
+        <label className="fd-cal-rot" htmlFor="fd-cal-link">Link do post</label>
+        <input id="fd-cal-link" className="as-in" inputMode="url" autoComplete="off" placeholder="https://www.instagram.com/reel/..."
+          value={url} onChange={e => { setUrl(e.target.value); setErro(''); setConfirma(false) }} />
+      </div>
+      <div className="fd-cal-campo">
+        <span className="fd-cal-rot">Imagem do post (opcional)</span>
+        <div className="fd-cal-up">
+          {imagem ? <i className="pe" style={{ backgroundImage: `url(${urlCapaTrend(imagem)})` }} /> : <i className="pe" />}
+          <span><b>{imagem ? 'Imagem enviada' : 'Sem imagem'}</b>A capa do vídeo ou um print. Aparece na carta do dia.</span>
+        </div>
+        <input ref={ref} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={e => { subir(e.target.files?.[0]); e.target.value = '' }} />
+        <div className="fd-cal-linha">
+          <button type="button" className="as-btn" disabled={subindo} onClick={() => ref.current?.click()}>{subindo ? 'Enviando...' : imagem ? 'Trocar a imagem' : 'Enviar uma imagem'}</button>
+          {imagem && <button type="button" className="as-btn lnk" onClick={() => setImagem(null)}>Tirar a imagem</button>}
+        </div>
+      </div>
+      {erro && <p className="as-hint err" role="alert">{erro}</p>}
+      <button type="button" className="as-btn pri cta" style={{ marginTop: 12 }} disabled={ocupado || subindo || !url.trim()} onClick={enviar}>
+        {ocupado ? 'Enviando...' : confirma ? 'Confirmar e enviar' : 'Enviar meu post'}
+      </button>
+    </Folha>
+  )
+}
+
+function FolhaAusencia({ vez, onFechar, onFeito }: { vez: VezPublica; onFechar: () => void; onFeito: (t: TrendAtual) => void }) {
+  const [motivo, setMotivo] = useState('')
+  const [ocupado, setOcupado] = useState(false)
+  const [erro, setErro] = useState('')
+  async function avisar() {
+    setOcupado(true); setErro('')
+    const { data, error } = await supabase.rpc('club_trend_ausencia', { p_vez: vez.id, p_ausente: true, p_motivo: motivo.trim() || null })
+    setOcupado(false)
+    if (error) { setErro(erroTrend(error.message)); return }
+    onFeito(data as TrendAtual)
+  }
+  return (
+    <Folha titulo="Não vou conseguir postar" onFechar={onFechar}>
+      <p className="fd-cal-meta">Sua vez: {diaExtenso(vez.dia)}, às {horaCurta(vez.hora)}.</p>
+      <p className="fd-cal-viz">A organização recebe o aviso e decide o que fazer com a vez: chamar alguém da lista de espera ou deixar aberta. Enquanto ela não decidir, você pode desfazer.</p>
+      <div className="fd-cal-campo">
+        <label className="fd-cal-rot" htmlFor="fd-cal-motivo">Motivo (opcional)</label>
+        <input id="fd-cal-motivo" className="as-in" maxLength={200} autoComplete="off" value={motivo} onChange={e => setMotivo(e.target.value)} />
+        <p className="as-hint">Só a organização lê.</p>
+      </div>
+      {erro && <p className="as-hint err" role="alert">{erro}</p>}
+      <button type="button" className="as-btn pri" style={{ marginTop: 12 }} disabled={ocupado} onClick={avisar}>{ocupado ? 'Avisando...' : 'Avisar a organização'}</button>
+      <button type="button" className="as-btn lnk" onClick={onFechar}>Cancelar</button>
+    </Folha>
+  )
+}
+
 /** A trend do momento no Feed: o cartao (o mesmo no topo do celular e na lateral do computador) e a folha do calendario. */
 export function useTrend({ logado, modo, entrar, avisar }: {
   logado: boolean | undefined; modo: Modo; entrar: () => void; avisar: (texto: string, erro?: boolean) => void
 }) {
   const [t, setT] = useState<TrendAtual | null>(null)
-  const [aberta, setAberta] = useState(false)
+  const [folha, setFolha] = useState<null | 'cal' | 'enviar' | 'ausencia'>(null)
   const [ocupado, setOcupado] = useState(false)
   const querAbrir = useRef(false)
 
@@ -231,7 +370,7 @@ export function useTrend({ logado, modo, entrar, avisar }: {
     if (!querAbrir.current || !t) return
     querAbrir.current = false
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (t.fase === 'publicado') setAberta(true)
+    if (t.fase === 'publicado') setFolha('cal')
   }, [t])
 
   async function participar(quero: boolean) {
@@ -245,10 +384,29 @@ export function useTrend({ logado, modo, entrar, avisar }: {
     avisar(!quero ? 'Você saiu da lista.' : novo?.minha === 'espera' ? 'Você está na lista de espera.' : 'Você está na lista.')
   }
 
+  const minha = t ? minhaVez(t) : undefined
+
+  async function desfazer() {
+    if (!minha?.id || ocupado) return
+    setOcupado(true)
+    const { data, error } = await supabase.rpc('club_trend_ausencia', { p_vez: minha.id, p_ausente: false, p_motivo: null })
+    setOcupado(false)
+    if (error) { avisar(erroTrend(error.message), true); carregar(); return }
+    setT(data as TrendAtual)
+    avisar('Aviso desfeito. A vez continua sua.')
+  }
+
+  const fechar = () => setFolha(null)
   const cartao = t
-    ? <CartaoTrend t={t} modo={modo} ocupado={ocupado} onParticipar={participar} onEntrar={entrar} onVer={() => setAberta(true)} />
+    ? <CartaoTrend t={t} modo={modo} ocupado={ocupado} onParticipar={participar} onEntrar={entrar} onVer={() => setFolha('cal')}
+        onEnviar={() => setFolha('enviar')} onAusencia={() => setFolha('ausencia')} onDesfazer={desfazer} />
     : null
-  const folhas = t && aberta ? <FolhaCalendario t={t} onFechar={() => setAberta(false)} /> : null
+  const folhas = !t || !folha ? null
+    : folha === 'cal' ? <FolhaCalendario t={t} onFechar={fechar} />
+      : !minha?.id ? null
+        : folha === 'enviar'
+          ? <FolhaEnviar vez={minha} onFechar={fechar} onFeito={novo => { setT(novo); fechar(); avisar('Post enviado. Ele já aparece no calendário.') }} />
+          : <FolhaAusencia vez={minha} onFechar={fechar} onFeito={novo => { setT(novo); fechar(); avisar('A organização foi avisada.') }} />
   return { cartao, folhas, recarregar: carregar }
 }
 
@@ -298,6 +456,12 @@ ul.fd-cal-l{list-style:none;margin:0;padding:0}
 .fd-cal-po .hr{position:absolute;top:5px;left:5px;height:22px;padding:0 8px;border-radius:999px;background:rgba(8,10,15,.78);border:1px solid var(--bx-border-2);font-size:12px;font-weight:800;color:var(--bx-text);display:inline-flex;align-items:center;font-variant-numeric:tabular-nums}
 .fd-cal-po b{font-size:12.5px;font-weight:700;padding:6px 3px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fd-cal-po small{font-size:11.5px;color:var(--bx-text-2);padding:0 3px 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fd-cal-po .jan.img{background-size:cover;background-position:center}
+a.fd-cal-po{color:inherit;text-decoration:none;transition:border-color .15s ease,transform .15s ease}
+a.fd-cal-po:hover{border-color:var(--bx-text-2);transform:translateY(-2px)}
+a.fd-cal-po small{color:var(--bx-text);font-weight:700}
+.fd-cal-ver{display:inline-flex;align-items:center;min-height:44px;padding:0 8px;font-size:12.5px;font-weight:800;color:var(--bx-text);text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.fd-cal-up i.pe{width:54px;height:72px}
 .fd-cal-folha .as-handle{display:none}
 .fd-cal-folha{gap:6px}
 @media (min-width:1024px){
