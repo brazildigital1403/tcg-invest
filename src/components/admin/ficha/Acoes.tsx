@@ -39,6 +39,9 @@ async function enviarEmailPro(id: string): Promise<{ erro: string; para?: string
   }
 }
 
+/** O que dizer sobre o aviso por e-mail depois de suspender ou reativar. */
+const sobreAviso = (d: any, para: string) => d?.email === 'enviado' ? ` Aviso enviado para ${para}.` : ' O e-mail de aviso não saiu: avise a pessoa por outro canal.'
+
 const quem = (f: Ficha) => f.user.display_name || f.user.email
 const temPagoGravado = (f: Ficha) => f.user.is_pro || normalizeTier(f.user.plano) !== 'free'
 
@@ -285,26 +288,51 @@ function FolhaSuspender({ ficha, fechar, feito }: Base) {
   const [motivo, setMotivo] = useState('')
   const [rodando, setRodando] = useState(false)
   const [erro, setErro] = useState('')
+  const [abertos, setAbertos] = useState<string[] | null>(null)
+  const [falhou, setFalhou] = useState('')
+  const [tentativa, setTentativa] = useState(0)
   const anuncios = ficha.resumo.anuncios_ativos
+
+  // O que esta em aberto aparece antes do botao: suspender nao resolve nada disso sozinho.
+  useEffect(() => {
+    let vivo = true
+    setAbertos(null); setFalhou('')
+    fetch(`/api/admin/users/${u.id}/compromissos`)
+      .then(async r => {
+        const d = await r.json().catch(() => ({}))
+        if (!vivo) return
+        if (r.ok && Array.isArray(d.itens)) setAbertos(d.itens)
+        else setFalhou(d.error || 'Não deu para conferir o que está em aberto.')
+      })
+      .catch(() => { if (vivo) setFalhou('Erro de rede ao conferir o que está em aberto.') })
+    return () => { vivo = false }
+  }, [u.id, tentativa])
 
   async function fazer() {
     setRodando(true); setErro('')
     const r = await patchUsuario(u.id, 'suspend', { reason: motivo })
     if (r.erro) { setErro(r.erro); setRodando(false); return }
     feito({
-      tom: 'ok', texto: `Conta suspensa.${anuncios ? ` ${plural(anuncios, 'anúncio continua', 'anúncios continuam')} no ar.` : ''}`,
-      botao: { rotulo: 'Desfazer', fazer: async () => { const v = await patchUsuario(u.id, 'unsuspend'); feito(v.erro ? { tom: 'erro', texto: v.erro } : { tom: 'ok', texto: 'Conta reativada.' }) } },
+      tom: r.d?.email === 'enviado' ? 'ok' : 'erro', texto: `Conta suspensa.${sobreAviso(r.d, u.email)}${anuncios ? ` ${plural(anuncios, 'anúncio continua', 'anúncios continuam')} no ar, sem compra pela Bynx.` : ''}`,
+      botao: { rotulo: 'Desfazer', fazer: async () => { const v = await patchUsuario(u.id, 'unsuspend'); feito(v.erro ? { tom: 'erro', texto: v.erro } : { tom: v.d?.email === 'enviado' ? 'ok' : 'erro', texto: `Conta reativada.${sobreAviso(v.d, u.email)}` }) } },
     })
   }
 
   return (
     <AdminFolha aberto titulo={`Suspender a conta de ${quem(ficha)}`} subtitulo={u.email} travado={rodando} onFechar={fechar}
-      acoes={<Rodape rodando={rodando} fechar={fechar} onFazer={fazer} rotulo="Suspender conta" tom="perigo" />}>
-      <label className="adf-rotulo" htmlFor="uf-motivo">Motivo · opcional, fica registrado</label>
+      acoes={<Rodape rodando={rodando} fechar={fechar} onFazer={fazer} desligado={!abertos && !falhou} rotulo="Suspender conta" tom="perigo" />}>
+      <span className="adf-rotulo">Em aberto agora</span>
+      {!abertos && !falhou && <p style={{ marginTop: 0 }}>Conferindo pedidos, leilões, assinatura e loja...</p>}
+      {falhou && <><div className="adf-erro" role="alert">{falhou} Confira à mão antes de suspender.</div><button type="button" className="adf-btn" style={{ marginTop: 10 }} onClick={() => setTentativa(t => t + 1)}>Tentar de novo</button></>}
+      {abertos && (abertos.length
+        ? <ul className="adf-lista" style={{ marginTop: 0 }}>{abertos.map(a => <li key={a}>{a}</li>)}</ul>
+        : <p style={{ marginTop: 0 }}>Nenhum pedido pago, leilão, assinatura ou loja em aberto.</p>)}
+      <label className="adf-rotulo" htmlFor="uf-motivo">Motivo · opcional, fica só no admin</label>
       <textarea id="uf-motivo" className="adf-campo" rows={3} maxLength={500} value={motivo} onChange={e => setMotivo(e.target.value)} />
       <ul className="adf-lista">
-        <li><b>Bloqueia hoje:</b> as áreas logadas principais do app, dar lance em leilão e abrir recebimentos.</li>
-        <li><b>Não bloqueia:</b> o login, {anuncios === 1 ? 'o único anúncio no ar' : anuncios ? `os ${numero(anuncios)} anúncios no ar` : 'anúncios no ar'}, leilões já publicados, pedidos em andamento e chamadas diretas ao sistema.</li>
+        <li><b>Bloqueia:</b> as áreas logadas do app, comprar e vender pela Bynx, dar lance e abrir recebimentos.</li>
+        <li><b>Não bloqueia ainda:</b> o login, {anuncios === 1 ? 'a exibição do único anúncio no ar' : anuncios ? `a exibição dos ${numero(anuncios)} anúncios no ar` : 'a exibição de anúncios, loja e perfil'}, mensagens e gravação direta no banco.</li>
+        <li>A pessoa recebe um e-mail com o canal de contestação, sem o motivo. Reativar também avisa.</li>
       </ul>
       <Erro texto={erro} />
     </AdminFolha>
@@ -321,7 +349,7 @@ function FolhaSimples({ ficha, qual, fechar, feito }: Base & { qual: 'reativar' 
 
   type Caso = { titulo: string; rotulo: string; linha: { rotulo: string; de: ReactNode; para: ReactNode }; nota: string; acao: string; valor?: unknown; ok: string; desfazer: { acao: string; valor?: unknown; ok: string } | null }
   const casos: Record<typeof qual, Caso> = {
-    reativar: { titulo: `Reativar a conta de ${quem(ficha)}`, rotulo: 'Reativar conta', linha: { rotulo: 'Conta', de: 'Suspensa', para: 'Ativa' }, nota: 'A pessoa volta a acessar o app e a dar lances.', acao: 'unsuspend', ok: 'Conta reativada.', desfazer: null },
+    reativar: { titulo: `Reativar a conta de ${quem(ficha)}`, rotulo: 'Reativar conta', linha: { rotulo: 'Conta', de: 'Suspensa', para: 'Ativa' }, nota: 'A pessoa volta a acessar o app, comprar, vender e dar lances. Ela recebe um e-mail avisando.', acao: 'unsuspend', ok: 'Conta reativada.', desfazer: null },
     separadores: { titulo: `${liberar ? 'Liberar' : 'Bloquear'} os separadores de ${quem(ficha)}`, rotulo: liberar ? 'Liberar separadores' : 'Tirar cortesia', linha: { rotulo: 'Cortesia', de: liberar ? 'Desligada' : 'Ligada', para: liberar ? 'Ligada' : 'Desligada' }, nota: 'Quem tem plano que já inclui os separadores continua com eles.', acao: 'set_separadores', valor: liberar, ok: liberar ? 'Separadores liberados.' : 'Cortesia dos separadores desligada.', desfazer: { acao: 'set_separadores', valor: !liberar, ok: 'Separadores como antes.' } },
     club: { titulo: marcar ? `Marcar ${quem(ficha)} como Creator` : `Tirar ${quem(ficha)} do Club`, rotulo: marcar ? 'Marcar como Creator' : 'Remover do Club', linha: { rotulo: 'Club', de: marcar ? 'Não é Creator' : `Creator${ficha.club?.origem ? ` · ${ORIGEM_MEMBRO[ficha.club.origem]}` : ''}`, para: marcar ? 'Creator' : 'Fora do Club' }, nota: marcar ? 'A conta passa a aparecer na visão Creators. A mudança fica registrada.' : 'A conta continua na Bynx. A pessoa pode entrar de novo pelo botão do Club. A mudança fica registrada.', acao: marcar ? 'club_marcar' : 'club_remover', valor: undefined, ok: marcar ? 'Marcado como Creator.' : 'Removido do Club.', desfazer: { acao: marcar ? 'club_remover' : 'club_marcar', ok: 'Club como antes.' } },
     email: { titulo: 'Enviar o e-mail de boas-vindas Pro', rotulo: 'Enviar e-mail', linha: { rotulo: 'Envio', de: ficha.ultimo_email_pro ? `último em ${dataHora(ficha.ultimo_email_pro)}` : 'sem registro', para: 'novo envio agora' }, nota: `Vai para ${u.email}. É o mesmo e-mail de quem assina pelo checkout, no texto do ${nomePlano(u)}. Não muda a conta.`, acao: '', valor: undefined, ok: '', desfazer: null },
@@ -338,6 +366,7 @@ function FolhaSimples({ ficha, qual, fechar, feito }: Base & { qual: 'reativar' 
     const r = await patchUsuario(u.id, c.acao, c.valor)
     if (r.erro) { setErro(r.erro); setRodando(false); return }
     const d = c.desfazer
+    if (qual === 'reativar') return feito({ tom: r.d?.email === 'enviado' ? 'ok' : 'erro', texto: `${c.ok}${sobreAviso(r.d, u.email)}` })
     feito({ tom: 'ok', texto: c.ok, botao: d ? { rotulo: 'Desfazer', fazer: async () => { const v = await patchUsuario(u.id, d.acao, d.valor); feito(v.erro ? { tom: 'erro', texto: v.erro } : { tom: 'ok', texto: d.ok }) } } : undefined })
   }
 

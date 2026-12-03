@@ -12,6 +12,7 @@ import { resolverRecebedor, podeReceber, type Recebedor } from '@/lib/vendedorRe
 import { identificarVendedor } from '@/lib/vendedorIdentificadoServer'
 import { descontoNoCheckout, metadataDebito } from '@/lib/debitoVendedor'
 import { rotuloGraduacao } from '@/components/leilao/cardDoLote'
+import { estaSuspenso, MSG_COMPRADOR_SUSPENSO } from '@/lib/suspensao'
 
 /**
  * /api/leiloes/[id]/checkout — o arremate vira pedido.
@@ -141,6 +142,10 @@ async function carregar(req: NextRequest, id: string): Promise<Contexto> {
     return { ok: false, res: resposta(401, { erro: 'nao_autenticado', error: 'Sua sessão expirou. Entre de novo.' }) }
   }
 
+  if (await estaSuspenso(db, compradorId)) {
+    return { ok: false, res: resposta(403, { erro: 'suspensa', error: MSG_COMPRADOR_SUSPENSO }) }
+  }
+
   const { data, error } = await db.from('leiloes').select(COLUNAS).eq('id', id).neq('status', 'rascunho').maybeSingle()
   if (error) {
     console.error('[leilao/checkout] lote', id, error.code, error.message)
@@ -258,6 +263,7 @@ function podeVender(r: Recebedor | null): boolean {
 }
 
 function motivoSemPagamento(r: Recebedor | null): string {
+  if (r?.suspenso) return 'O vendedor deste lote não pode receber pagamento no momento. Nada foi cobrado.'
   if (r && podeReceber(r) && !r.cepOrigem) {
     return 'O vendedor deste lote ainda não informou o CEP de envio. Tente de novo mais tarde.'
   }

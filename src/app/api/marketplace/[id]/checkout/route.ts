@@ -7,6 +7,7 @@ import { cotarFrete, pacoteDeCarta } from '@/lib/melhor-envio'
 import { resolverRecebedor, podeReceber, motivoSemCompra } from '@/lib/vendedorRecebimento'
 import { descontoNoCheckout, metadataDebito } from '@/lib/debitoVendedor'
 import { identificarVendedor } from '@/lib/vendedorIdentificadoServer'
+import { estaSuspenso, MSG_COMPRADOR_SUSPENSO } from '@/lib/suspensao'
 
 /**
  * POST /api/marketplace/[id]/checkout
@@ -132,6 +133,10 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     const compradorId = authData?.user?.id
     if (authErr || !compradorId) {
       return NextResponse.json({ error: 'Sessão expirada. Entre de novo.' }, { status: 401 })
+    }
+
+    if (await estaSuspenso(db, compradorId)) {
+      return NextResponse.json({ error: MSG_COMPRADOR_SUSPENSO }, { status: 403 })
     }
 
     // ── Metodo ──────────────────────────────────────────────────────────

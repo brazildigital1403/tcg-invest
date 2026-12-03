@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { requireAdmin } from '@/lib/admin-auth'
+import { sendContaSuspensaEmail, sendContaReativadaEmail } from '@/lib/email'
 import { lerTudo } from '@/lib/lerTudo'
 import { bloqueiosDeExclusao } from '@/lib/adminExclusao'
 import { planoAoConceder } from '@/lib/plan'
@@ -192,7 +193,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
 
     const { data: users, error: lerErr } = await sb
       .from('users')
-      .select('id, is_pro, scan_creditos, trial_expires_at, pro_expira_em, plano, suspended_at')
+      .select('id, email, name, is_pro, scan_creditos, trial_expires_at, pro_expira_em, plano, suspended_at')
       .eq('id', id)
       .limit(1)
     if (lerErr) return NextResponse.json({ error: lerErr.message }, { status: 500 })
@@ -279,6 +280,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
 
       // ─── Suspender conta ──────────────────────────────────────────────────
       case 'suspend': {
+        if (user.suspended_at) return NextResponse.json({ error: 'Essa conta já está suspensa. Recarregue a ficha.' }, { status: 409 })
         const reason = String(value?.reason || '').trim().slice(0, 500) || null
         patch.suspended_at     = new Date().toISOString()
         patch.suspended_reason = reason
@@ -287,6 +289,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
 
       // ─── Reativar conta ───────────────────────────────────────────────────
       case 'unsuspend': {
+        if (!user.suspended_at) return NextResponse.json({ error: 'Essa conta já está ativa. Recarregue a ficha.' }, { status: 409 })
         patch.suspended_at     = null
         patch.suspended_reason = null
         break
@@ -318,16 +321,28 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
         return NextResponse.json({ error: 'Ação inválida' }, { status: 400 })
     }
 
-    const { data: updated, error } = await sb
-      .from('users')
-      .update(patch)
-      .eq('id', id)
-      .select()
-      .limit(1)
+    // Suspensao e reativacao so valem na transicao: dois cliques nao viram dois e-mails.
+    let gravar = sb.from('users').update(patch).eq('id', id)
+    if (action === 'suspend') gravar = gravar.is('suspended_at', null)
+    if (action === 'unsuspend') gravar = gravar.not('suspended_at', 'is', null)
+    const { data: updated, error } = await gravar.select()
 
     if (error) {
       console.error('[admin/users/[id] PATCH]', error.message)
       return NextResponse.json({ error: error.message }, { status: 500 })
+    }
+
+    if (action === 'suspend' || action === 'unsuspend') {
+      if (!updated?.length) return NextResponse.json({ error: 'A situação da conta mudou enquanto você olhava. Recarregue a ficha.' }, { status: 409 })
+      const enviarAviso = action === 'suspend' ? sendContaSuspensaEmail : sendContaReativadaEmail
+      let email: 'enviado' | 'falhou' = 'falhou'
+      try {
+        const envio = await enviarAviso({ to: user.email, nome: user.name, userId: id })
+        if (!envio.error) email = 'enviado'
+      } catch (e) {
+        console.error('[admin/users/[id] PATCH aviso]', (e as Error)?.message)
+      }
+      return NextResponse.json({ ok: true, user: updated[0], applied: patch, email })
     }
 
     return NextResponse.json({ ok: true, user: updated?.[0], applied: patch })

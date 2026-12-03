@@ -4152,3 +4152,33 @@ export async function sendParceriaAprovadaEmail(args: { to: string; nome?: strin
     html, categoria: 'transacional', campanha: 'parceria', userId: args.userId ?? null,
   })
 }
+
+// ── Suspensao e reativacao de conta ──────────────────────────────────────────
+// Transacional: os Termos prometem aviso e canal de contestacao. O motivo NAO vai no e-mail (fica interno).
+
+export async function sendContaSuspensaEmail(args: { to: string; nome?: string | null; userId?: string | null }) {
+  const primeiro = primeiroNome(args.nome, 'colecionador')
+  const html = baseLayout(`
+    ${badge('Sua conta', '#f59e0b', 'rgba(245,158,11,0.15)')}
+    <div style="height:16px;"></div>
+    ${h1('Sua conta foi suspensa')}
+    ${p(`Oi, ${escapeHtml(primeiro)}.`)}
+    ${p('A sua conta na Bynx foi suspensa. Enquanto a suspensão valer, o acesso às áreas da conta e as compras ficam bloqueados.')}
+    ${p('Se você acredita que houve um engano, ou tem um pedido em andamento, responda escrevendo para <strong style="color:#f0f0f0;">suporte@bynx.gg</strong> a partir deste e-mail.')}
+    ${btn('Falar com o suporte', 'mailto:suporte@bynx.gg')}
+  `, 'O acesso está bloqueado. Veja como contestar.')
+  return enviar({ template: 'conta-suspensa', from: FROM, replyTo: 'suporte@bynx.gg', to: args.to, subject: subjUser('Sua conta foi suspensa'), html, userId: args.userId ?? null })
+}
+
+export async function sendContaReativadaEmail(args: { to: string; nome?: string | null; userId?: string | null }) {
+  const primeiro = primeiroNome(args.nome, 'colecionador')
+  const html = baseLayout(`
+    ${badge('Sua conta', '#22c55e', 'rgba(34,197,94,0.15)')}
+    <div style="height:16px;"></div>
+    ${h1('Sua conta foi reativada')}
+    ${p(`Oi, ${escapeHtml(primeiro)}.`)}
+    ${p('A suspensão da sua conta na Bynx foi retirada. Você já pode entrar e usar tudo como antes.')}
+    ${btn('Abrir a Bynx', addUtm(APP_URL, 'conta-reativada', 'cta-button'))}
+  `, 'A suspensão foi retirada.')
+  return enviar({ template: 'conta-reativada', from: FROM, replyTo: 'suporte@bynx.gg', to: args.to, subject: subjUser('Sua conta foi reativada'), html, userId: args.userId ?? null })
+}

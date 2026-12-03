@@ -22,6 +22,7 @@ import {
   sbAdmin, carregarAutorizado, erro, pagamentosDoPedido, etapaCobravel, ROTULO_ETAPA,
 } from '@/lib/servicosServer'
 import { SERVICOS, SERVICOS_CARTAO_ATIVO, numeroServico } from '@/lib/servicos'
+import { estaSuspenso, MSG_COMPRADOR_SUSPENSO } from '@/lib/suspensao'
 
 export const dynamic = 'force-dynamic'
 
@@ -33,6 +34,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     if (!auth.ok) return auth.resposta
 
     const sb = sbAdmin()
+    if (auth.user && await estaSuspenso(sb, auth.user.id)) return erro(403, MSG_COMPRADOR_SUSPENSO)
     const [{ data: sols }, { data: cobr }, pagamentos] = await Promise.all([
       sb.from('servico_solicitacoes').select('id, numero, servico, status, proposta_aceita_em').eq('id', id).limit(1),
       sb.from('servico_eventos').select('id').eq('solicitacao_id', id).eq('status', 'cobranca_servico').limit(1),

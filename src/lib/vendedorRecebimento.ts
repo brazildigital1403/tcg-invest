@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { normalizarPrazo } from '@/lib/comissao'
+import { MSG_VENDEDOR_INDISPONIVEL } from '@/lib/suspensao'
 
 /**
  * Quem recebe o dinheiro de uma venda -- a loja ou a pessoa.
@@ -56,6 +57,8 @@ export type Recebedor = {
   connectAccountId: string | null
   connectStatus: string
   chargesEnabled: boolean
+  /** Conta de quem vende esta suspensa: nao vende, com ou sem recebimento ligado. */
+  suspenso: boolean
   repassePrazo: number
   freteModo: 'fixo' | 'calculado'
   freteCents: number
@@ -95,7 +98,7 @@ export async function resolverRecebedor(
       // dele, que nao apontam para loja nenhuma.
       .order('created_at', { ascending: true })
       .limit(1),
-    db.from('users').select('id, name, username, cep, stripe_connect_account_id, stripe_connect_status, connect_charges_enabled, repasse_prazo').eq('id', vendedorUserId).limit(1),
+    db.from('users').select('id, name, username, cep, stripe_connect_account_id, stripe_connect_status, connect_charges_enabled, repasse_prazo, suspended_at').eq('id', vendedorUserId).limit(1),
   ])
 
   const user = users?.[0]
@@ -118,6 +121,7 @@ export async function resolverRecebedor(
       connectAccountId: loja.stripe_connect_account_id || null,
       connectStatus: String(loja.stripe_connect_status || 'nao_iniciado'),
       chargesEnabled: !!loja.connect_charges_enabled,
+      suspenso: !!user.suspended_at,
       // O prazo e o da LOJA, porque e a conta dela que recebe.
       repassePrazo: normalizarPrazo(loja.repasse_prazo),
       freteModo: loja.frete_modo === 'calculado' ? 'calculado' : 'fixo',
@@ -141,6 +145,7 @@ export async function resolverRecebedor(
     connectAccountId: contaPessoa,
     connectStatus: String(user.stripe_connect_status || 'nao_iniciado'),
     chargesEnabled: !!user.connect_charges_enabled,
+    suspenso: !!user.suspended_at,
     repassePrazo: normalizarPrazo(user.repasse_prazo),
     // Sem painel de frete: quem vende de casa cota pelo CEP, sempre.
     freteModo: 'calculado',
@@ -152,7 +157,7 @@ export async function resolverRecebedor(
 
 /** O vendedor pode receber por dentro da Bynx agora? */
 export function podeReceber(r: Recebedor | null): boolean {
-  return !!r && !!r.connectAccountId && r.chargesEnabled
+  return !!r && !r.suspenso && !!r.connectAccountId && r.chargesEnabled
 }
 
 /**
@@ -161,6 +166,7 @@ export function podeReceber(r: Recebedor | null): boolean {
  * mandar essa pessoa "ativar os recebimentos da loja" e pedir o impossivel.
  */
 export function motivoSemCompra(r: Recebedor | null): string {
+  if (r?.suspenso) return MSG_VENDEDOR_INDISPONIVEL
   if (!r || !r.connectAccountId) {
     return 'Esse vendedor ainda não recebe pagamento pela Bynx. Use "Tenho interesse" para negociar.'
   }

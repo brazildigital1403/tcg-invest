@@ -6,6 +6,7 @@ import { resolverRecebedor, type Recebedor } from '@/lib/vendedorRecebimento'
 import { descontoNoCheckout, metadataDebito } from '@/lib/debitoVendedor'
 import { identificarVendedor } from '@/lib/vendedorIdentificadoServer'
 import { cotarFrete, pacoteDeCartas, pacoteDeProduto, type ItemFrete, type DimsProduto } from '@/lib/melhor-envio'
+import { estaSuspenso, MSG_COMPRADOR_SUSPENSO, MSG_VENDEDOR_INDISPONIVEL } from '@/lib/suspensao'
 
 /**
  * Carrinho por VENDEDOR -- loja ou pessoa fisica.
@@ -319,7 +320,7 @@ export async function POST(req: NextRequest) {
           loja_id: recebedor.lojaId,
           nome: recebedor.nome,
           slug: recebedor.slug,
-          pode_vender: recebedor.chargesEnabled,
+          pode_vender: recebedor.chargesEnabled && !recebedor.suspenso,
           frete_modo: ehCalculado ? 'calculado' : 'fixo',
           // Pra coluna de confianca do carrinho: quem esta vendendo, onde fica,
           // se e verificado e como as pessoas avaliaram. Comprar de quem voce
@@ -351,6 +352,12 @@ export async function POST(req: NextRequest) {
     const compradorId = authData?.user?.id
     if (!compradorId) return NextResponse.json({ error: 'Sessão expirada. Entre de novo.' }, { status: 401 })
 
+    if (await estaSuspenso(db, compradorId)) {
+      return NextResponse.json({ error: MSG_COMPRADOR_SUSPENSO }, { status: 403 })
+    }
+    if (recebedor.suspenso) {
+      return NextResponse.json({ error: MSG_VENDEDOR_INDISPONIVEL }, { status: 409 })
+    }
     if (recebedor.ownerUserId === compradorId) {
       return NextResponse.json({ error: 'Você não pode comprar os seus próprios anúncios.' }, { status: 400 })
     }

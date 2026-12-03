@@ -12,7 +12,9 @@ import { createClient } from '@supabase/supabase-js'
 //
 //   /dashboard-financeiro, /minha-colecao, /minha-conta, /minha-loja,
 //   /marketplace, /pokedex, /separadores, /pro-ativado, /suporte*
-//   → bloqueia usuários com suspended_at preenchido
+//   /compras, /vendas, /recebimentos, /carrinho, /checkout, /pedido,
+//   /acompanhando, /metas
+//   → leva usuários com suspended_at preenchido para /conta-suspensa
 
 const ADMIN_PUBLIC = ['/admin/login', '/api/admin/login', '/api/admin/logout']
 
@@ -26,6 +28,14 @@ const APP_PROTECTED = [
   '/separadores',
   '/pro-ativado',
   '/suporte',
+  '/compras',
+  '/vendas',
+  '/recebimentos',
+  '/carrinho',
+  '/checkout',
+  '/pedido',
+  '/acompanhando',
+  '/metas',
 ]
 
 function isAppProtected(pathname: string) {
@@ -136,8 +146,8 @@ export async function middleware(req: NextRequest) {
 
       if (data?.[0]?.suspended_at) {
         const url = req.nextUrl.clone()
-        url.pathname = '/'
-        url.searchParams.set('suspended', '1')
+        url.pathname = '/conta-suspensa'
+        url.search = ''
         const response = NextResponse.redirect(url)
         // Limpa TODOS os chunks do cookie de auth
         for (const c of authParts) response.cookies.delete(c.name)
@@ -206,5 +216,21 @@ export const config = {
     '/pro-ativado',
     '/suporte/:path*',
     '/suporte',
+    '/compras/:path*',
+    '/compras',
+    '/vendas/:path*',
+    '/vendas',
+    '/recebimentos/:path*',
+    '/recebimentos',
+    '/carrinho/:path*',
+    '/carrinho',
+    '/checkout/:path*',
+    '/checkout',
+    '/pedido/:path*',
+    '/pedido',
+    '/acompanhando/:path*',
+    '/acompanhando',
+    '/metas/:path*',
+    '/metas',
   ],
 }

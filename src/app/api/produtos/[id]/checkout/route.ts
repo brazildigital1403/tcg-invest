@@ -5,6 +5,7 @@ import { calcularCheckout, normalizarPrazo, ehMetodoValido, PIX_DISPONIVEL, type
 import { cotarFrete, pacoteDeProduto } from '@/lib/melhor-envio'
 import { descontoNoCheckout, metadataDebito } from '@/lib/debitoVendedor'
 import { identificarVendedor } from '@/lib/vendedorIdentificadoServer'
+import { estaSuspenso, MSG_COMPRADOR_SUSPENSO, MSG_VENDEDOR_INDISPONIVEL } from '@/lib/suspensao'
 
 /**
  * Checkout de PRODUTO da loja (selado/pelucia/funko/fichario/acessorio).
@@ -53,6 +54,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     // Quem vende (#470): CPF ja mascarado, igual na pagina do produto.
     const identificacao = loja ? await identificarVendedor(loja.id, loja.owner_user_id) : null
 
+    const lojaSuspensa = loja ? await estaSuspenso(db, loja.owner_user_id) : false
+
     return NextResponse.json({
       item: {
         id: p.id,
@@ -80,7 +83,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
             frete_gratis_acima_cents: loja.frete_gratis_acima_cents,
             frete_modo: loja.frete_modo || 'fixo',
             repasse_prazo: normalizarPrazo(loja.repasse_prazo),
-            pode_vender: !!loja.connect_charges_enabled,
+            pode_vender: !!loja.connect_charges_enabled && !lojaSuspensa,
           }
         : null,
       identificacao,
@@ -103,6 +106,9 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     const compradorId = authData?.user?.id
     if (authErr || !compradorId) {
       return NextResponse.json({ error: 'Sessão expirada. Entre de novo.' }, { status: 401 })
+    }
+    if (await estaSuspenso(db, compradorId)) {
+      return NextResponse.json({ error: MSG_COMPRADOR_SUSPENSO }, { status: 403 })
     }
 
     const body = await req.json().catch(() => null)
@@ -138,6 +144,9 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     if (!loja) return NextResponse.json({ error: 'Loja indisponível.' }, { status: 409 })
     if (loja.owner_user_id === compradorId) {
       return NextResponse.json({ error: 'Você não pode comprar o seu próprio produto.' }, { status: 400 })
+    }
+    if (await estaSuspenso(db, loja.owner_user_id)) {
+      return NextResponse.json({ error: MSG_VENDEDOR_INDISPONIVEL }, { status: 409 })
     }
     if (!loja.stripe_connect_account_id || !loja.connect_charges_enabled) {
       return NextResponse.json({ error: 'Essa loja ainda está ativando os recebimentos.' }, { status: 409 })

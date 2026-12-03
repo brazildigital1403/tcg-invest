@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { autenticarOwnerOuAdmin } from '@/lib/lojas-auth'
 import { LEILAO_ATIVO } from '@/lib/leilao-flag'
 import { resolverRecebedor, podeReceber } from '@/lib/vendedorRecebimento'
+import { MSG_COMPRADOR_SUSPENSO } from '@/lib/suspensao'
 
 /**
  * Comum das rotas /api/lojas/[id]/leiloes/** (painel da loja, fatia 5).
@@ -76,6 +77,7 @@ export async function recebimentoDaLoja(
         'Os arremates desta conta são recebidos por outra loja sua. Por enquanto, crie a rodada na sua loja mais antiga.',
     }
   }
+  if (r.suspenso) return { podeReceber: false, motivo: MSG_COMPRADOR_SUSPENSO }
   if (!podeReceber(r)) {
     return { podeReceber: false, motivo: 'Ative os recebimentos em Pagamentos para receber pelos arremates.' }
   }
