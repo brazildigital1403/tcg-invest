@@ -14,7 +14,7 @@ import { supabase } from '@/lib/supabaseClient'
 import { lerLinkColado, motivoLinkRecusado } from '@/lib/pcc/feed'
 import { FEED } from '@/lib/pcc/rotas'
 import {
-  BUCKET_TREND, diaExtenso, diaTitulo, erroTrend, horaCurta, nomeDaVez, porDia, quandoAtualizou,
+  BUCKET_TREND, diaExtenso, diaTitulo, dispararEmailsTrend, erroTrend, horaCurta, nomeDaVez, porDia, quandoAtualizou,
   type TrendAtual, type VezPublica,
 } from '@/lib/pcc/trend'
 import { Folha } from '../_comum/calendario'
@@ -321,6 +321,7 @@ function FolhaAusencia({ vez, onFechar, onFeito }: { vez: VezPublica; onFechar: 
     const { data, error } = await supabase.rpc('club_trend_ausencia', { p_vez: vez.id, p_ausente: true, p_motivo: motivo.trim() || null })
     setOcupado(false)
     if (error) { setErro(erroTrend(error.message)); return }
+    supabase.auth.getSession().then(({ data: s }) => dispararEmailsTrend(s.session?.access_token))
     onFeito(data as TrendAtual)
   }
   return (

@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '@/lib/supabaseClient'
 import {
-  BUCKET_TREND, HORARIOS_PADRAO, diaExtenso, diaTitulo, erroTrend, gerarVezes, horaCurta, nomeDaVez, porDia, quandoAtualizou,
+  BUCKET_TREND, HORARIOS_PADRAO, diaExtenso, diaTitulo, dispararEmailsTrend, erroTrend, gerarVezes, horaCurta, nomeDaVez, porDia, quandoAtualizou,
   textoCalendario, textoConvite, type HistoricoTrend, type Ocupante, type TrendOrg,
 } from '@/lib/pcc/trend'
 import { Ico } from '../amigo-secreto/estilo'
@@ -160,6 +160,7 @@ function EditorTrend({ trend, hoje, onSalvou, onFechar }: { trend: Trend; hoje: 
     setOcupado('')
     if (error) { setErro(erroTrend(error.message)); return }
     setPublicou(publicar)
+    if (publicar) supabase.auth.getSession().then(({ data: s }) => dispararEmailsTrend(s.session?.access_token))
     onSalvou(data as TrendOrg, publicar)
   }
 
@@ -303,6 +304,7 @@ function ResumoTrend({ trend, hoje, onMontar, onEncerrou, onResolveu }: {
     const { data, error } = await supabase.rpc('club_trend_resolver_ausencia', { p_vez: vez, p_acao: acao, p_user: user })
     setOcupado(false)
     if (error) { setErro(erroTrend(error.message)); return }
+    supabase.auth.getSession().then(({ data: s }) => dispararEmailsTrend(s.session?.access_token))
     onResolveu(data as TrendOrg)
   }
   const publicado = trend.cal_status === 'publicado'

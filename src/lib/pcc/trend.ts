@@ -166,6 +166,15 @@ export function textoConvite(titulo: string, inicio: string, ate: string | null)
   ].join('\n\n')
 }
 
+/**
+ * Pede para o servidor mandar os e-mails dos avisos que a acao acabou de gerar. Nao espera nem
+ * mostra erro: o aviso do sino ja saiu, e o que ficar na fila sai na proxima chamada.
+ */
+export function dispararEmailsTrend(token: string | null | undefined): void {
+  if (!token) return
+  fetch('/api/pcc/trend/emails', { method: 'POST', headers: { authorization: `Bearer ${token}` }, keepalive: true }).catch(() => {})
+}
+
 /** Mensagens das funcoes do banco em texto para a pessoa. */
 export function erroTrend(msg?: string | null): string {
   const m = msg || ''
