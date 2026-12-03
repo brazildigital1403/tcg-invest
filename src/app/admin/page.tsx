@@ -7,7 +7,7 @@ import ZenRowsCard from '@/components/admin/ZenRowsCard'
 
 type Metrics = {
   tickets: { open: number; in_progress: number; resolved: number; last7: number }
-  users:   { total: number; new7d: number; pro: number; trial: number }
+  users:   { total: number | null; new7d: number | null; pro: number | null; trial: number | null }
   cards:   { total: number; catalogValue: number; registeredValue: number }
   topCards: { card_name: string; variante: string | null; preco_medio: number; owner_name: string; owner_username: string | null }[]
   topCollectors: { name: string; username: string | null; total_cartas: number }[]
@@ -169,10 +169,10 @@ export default function AdminDashboard() {
       {/* ── Usuários ── */}
       <SectionTitle>Usuários</SectionTitle>
       <Grid>
-        <Card label="Total"         value={m?.users.total} color="#f0f0f0" />
-        <Card label="Novos (7d)"    value={m?.users.new7d} color="#22c55e" />
-        <Card label="Plano Pro"     value={m?.users.pro}   color="#f59e0b" />
-        <Card label="Trial ativo"   value={m?.users.trial} color="#60a5fa" />
+        <Card label="Total"         value={m?.users.total} color="#f0f0f0" href="/admin/users" />
+        <Card label="Novos (7d)"    value={m?.users.new7d} color="#22c55e" href="/admin/users?v=novos" />
+        <Card label="Plano Pro"     value={m?.users.pro}   color="#f59e0b" href="/admin/users?v=pro" />
+        <Card label="Trial ativo"   value={m?.users.trial} color="#60a5fa" href="/admin/users?v=trial" />
       </Grid>
 
       {/* ── Conteúdo ── */}

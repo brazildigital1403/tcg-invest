@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { requireAdmin } from '@/lib/admin-auth'
+import { lerTudo } from '@/lib/lerTudo'
+import { VISOES, comFuso, situacaoPlano, type UsuarioLista, type Visao } from '@/lib/adminUsuarios'
 
 function supabaseAdmin() {
   return createClient(
@@ -31,21 +33,15 @@ export async function GET(req: NextRequest) {
 
     // ─── Usuários ────────────────────────────────────────────────────────────
 
-    let totalUsers = 0
-    let newUsers7d = 0
-    let proUsers   = 0
-    let trialUsers = 0
+    // Mesma regra da lista de usuarios (VISOES): o numero do cartao e o que o clique abre. Contar por
+    // is_pro somava Pro vencido. Falha fica null (o cartao mostra um traco), nunca zero.
+    let users: Record<'total' | 'new7d' | 'pro' | 'trial', number | null> = { total: null, new7d: null, pro: null, trial: null }
     try {
-      const [total, news, pros, trials] = await Promise.all([
-        sb.from('users').select('id', { count: 'exact', head: true }),
-        sb.from('users').select('id', { count: 'exact', head: true }).gte('created_at', weekAgo),
-        sb.from('users').select('id', { count: 'exact', head: true }).eq('is_pro', true),
-        sb.from('users').select('id', { count: 'exact', head: true }).gt('trial_expires_at', now.toISOString()).eq('is_pro', false),
-      ])
-      totalUsers = total.count || 0
-      newUsers7d = news.count || 0
-      proUsers   = pros.count || 0
-      trialUsers = trials.count || 0
+      const linhas = await lerTudo<{ is_pro: boolean | null; plano: string | null; pro_expira_em: string | null; trial_expires_at: string | null; created_at: string }>(
+        (de, ate) => sb.from('users').select('is_pro, plano, pro_expira_em, trial_expires_at, created_at').order('id').range(de, ate))
+      const lista = linhas.map(u => ({ ...situacaoPlano(u), created_at: comFuso(u.created_at) }) as UsuarioLista)
+      const quantos = (v: Visao) => lista.filter(u => VISOES[v].vale(u, now.getTime())).length
+      users = { total: quantos('todos'), new7d: quantos('novos'), pro: quantos('pro'), trial: quantos('trial') }
     } catch (e: any) {
       console.error('[admin/metrics] users counts failed:', e?.message)
     }
@@ -87,12 +83,7 @@ export async function GET(req: NextRequest) {
         resolved:    resTk.count   || 0,
         last7:       last7Tk.count || 0,
       },
-      users: {
-        total:  totalUsers,
-        new7d:  newUsers7d,
-        pro:    proUsers,
-        trial:  trialUsers,
-      },
+      users,
       cards: { total: totalCards, catalogValue, registeredValue },
       topCards,
       topCollectors,
