@@ -14,7 +14,7 @@ import Link from 'next/link'
 import { supabase } from '@/lib/supabaseClient'
 import {
   STATUS_SERVICO, TRANSICOES_ADMIN, MIDIAS_ADMIN, CAMPOS_LAUDO, SERVICOS, PRECOS, PRAZOS, CORREIOS_VD, taxaValorDeclaradoCents, OBJETIVOS, ROTULO_GRADUADORA, GRADUADORAS,
-  STATUS_RELATORIO, FOTOS_ENTRADA, FOTOS_SAIDA, brl, numeroServico, fmtDataHoraBRT, fmtDataHoraAnoBRT, turnoServico, ROTULO_VALOR_DECLARADO, type FichaCondicao, type SlotFoto, avisoRastreio,
+  STATUS_RELATORIO, FOTOS_ENTRADA, FOTOS_SAIDA, brl, numeroServico, fmtDataHoraBRT, fmtDataHoraAnoBRT, turnoServico, ROTULO_VALOR_DECLARADO, etapaDevida, type FichaCondicao, type SlotFoto, avisoRastreio,
 } from '@/lib/servicos'
 import FichaCondicaoForm from '@/components/servicos/admin/FichaCondicao'
 import ChecklistFotos from '@/components/servicos/admin/ChecklistFotos'
@@ -119,6 +119,10 @@ export default function AdminServicoPage({ params }: { params: Promise<{ id: str
   // Uploads avulsos (video, laudo, arquivos do pedido): um arquivo por vez.
   async function subirMidia(tipo: string, itemId: string | null, file: File, posicao: string | null = null) {
     const chave = posicao ? `midia-${tipo}-${posicao}` : `midia-${tipo}-${itemId}`
+    if (file.size > 50 * 1024 * 1024) {
+      setMsg({ tipo: 'erro', t: `O arquivo tem ${Math.round(file.size / 1048576)} MB e o limite é 50 MB. Grave ou exporte em resolução menor (1080p) em vez de cortar o vídeo: a abertura precisa aparecer inteira.` })
+      return
+    }
     setOcupado(chave); setMsg(null)
     try {
       await enviarMidia(tipo, itemId, file, posicao)
@@ -134,6 +138,8 @@ export default function AdminServicoPage({ params }: { params: Promise<{ id: str
   const { solicitacao: s, cliente, itens, eventos, midias, procedimentos, pendencias_entrada, pendencias_saida, pagamentos, fila_expresso } = dados
   const objetivo = OBJETIVOS.find(o => o.id === s.objetivo)?.rotulo
   const vez = turnoServico(s.status, s.proposta_aceita_em)
+  // Confirmar Pix so na etapa devida; sem etapa devida (ja na bancada), libera as abertas.
+  const devida = etapaDevida(s.status, !!s.proposta_aceita_em, pagamentos)
 
   return (
     <div className="sv-adm">
@@ -174,7 +180,9 @@ export default function AdminServicoPage({ params }: { params: Promise<{ id: str
         </div>
       </header>
 
-      {msg && <p className={msg.tipo === 'ok' ? 'ad-ok' : 'ad-erro'} role="status">{msg.t}</p>}
+      <div className="ad-toast" aria-live="polite" role="status">
+        {msg && <p className={msg.tipo === 'ok' ? 'ad-ok' : 'ad-erro'}>{msg.t} <button type="button" className="ad-toast-x" aria-label="Fechar aviso" onClick={() => setMsg(null)}><IconClose size={14} /></button></p>}
+      </div>
 
       <div className="ad-grid">
         <div className="ad-col">
@@ -221,7 +229,7 @@ export default function AdminServicoPage({ params }: { params: Promise<{ id: str
           </section>
         </div>
 
-        <aside className="ad-col">
+        <aside className="ad-col ad-lado">
           <FalarComCliente
             status={s.status}
             ocupado={!!ocupado}
@@ -263,7 +271,7 @@ export default function AdminServicoPage({ params }: { params: Promise<{ id: str
                     <div><b>{ROTULO_ETAPA[pg.etapa]}</b><span>{reais(pg.valor_cents)}</span></div>
                     {pg.pago_em
                       ? <small><IconCheck size={12} /> {pg.metodo === 'stripe' ? 'Cartão' : 'Pix'} em {fmtDataHoraBRT.format(new Date(pg.pago_em))}</small>
-                      : ['aceito', 'recebida', 'proposta', 'em_bancada', 'descansando', 'pronta'].includes(s.status) && (
+                      : (devida ? devida.etapa === pg.etapa : ['em_bancada', 'descansando', 'pronta'].includes(s.status)) && (
                         <button type="button" className="ad-bt" disabled={!!ocupado}
                           onClick={() => confirm(`Confirmar que o Pix de ${reais(pg.valor_cents)} (${ROTULO_ETAPA[pg.etapa].toLowerCase()}) caiu?`) && acao({ acao: 'pagamento', etapa: pg.etapa }, `pagamento-${pg.etapa}`, 'Pagamento confirmado.')}>
                           {ocupado === `pagamento-${pg.etapa}` ? 'Salvando...' : 'Confirmar Pix'}
@@ -398,6 +406,8 @@ function Orcamento({ sol, itens, ocupado, enviar }: {
   const [seguro, setSeguro] = useState(sol.seguro_cents != null ? brl(sol.seguro_cents / 100) : sugestaoSeguro != null ? brl(sugestaoSeguro / 100) : '')
   const [frete, setFrete] = useState(sol.frete_volta_cents != null ? brl(sol.frete_volta_cents / 100) : '')
   const [obs, setObs] = useState(sol.orcamento_obs || '')
+  const [inicial] = useState(() => JSON.stringify([servico, seguro, frete, obs, decisao]))
+  useAvisoNaoSalvo(JSON.stringify([servico, seguro, frete, obs, decisao]) !== inicial)
   // Cotacao da volta pelo Melhor Envio (envelope A4 com relatorio; so le).
   type OpcaoVolta = { id: number; nome: string; empresa: string; prazoDias: number; freteCents: number; valorDeclaradoCents: number; pesoG: number }
   const [cot, setCot] = useState<{ carregando: boolean; erro: string; opcoes: OpcaoVolta[]; cep: string; escolhida: number | null }>({ carregando: false, erro: '', opcoes: [], cep: '', escolhida: null })
@@ -847,13 +857,13 @@ const CSS = `
 .ad-card{border-radius:14px;border:1px solid var(--bx-border);background:var(--bx-surface);padding:18px;display:grid;gap:12px;min-width:0}
 .ad-card h2{font-size:15px;font-weight:800;margin:0}
 .ad-card-acao{border-color:rgba(var(--ac-1-rgb),.35)}
-.ad-in{width:100%;min-height:40px;border-radius:9px;border:1px solid var(--bx-border-2);background:var(--bx-bg);color:var(--bx-text);padding:9px 11px;font:inherit;font-size:14px;color-scheme:dark}
+.ad-in{width:100%;min-height:44px;border-radius:9px;border:1px solid var(--bx-border-2);background:var(--bx-bg);color:var(--bx-text);padding:9px 11px;font:inherit;font-size:16px;color-scheme:dark}
 .ad-in:focus{outline:none;border-color:rgba(var(--ac-1-rgb),.7)}
 textarea.ad-in{resize:vertical}
 .ad-previa{margin-top:10px;padding:10px 12px;border-radius:9px;border:1px solid var(--bx-border-2);font-size:13px;display:flex;flex-direction:column;gap:6px}
 .ad-previa p{margin:0;white-space:pre-wrap}
 .ad-atrasado{color:var(--bx-red)}
-.ad-bt{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 14px;border-radius:9px;border:1px solid var(--bx-border-2);background:var(--bx-surface-2);color:var(--bx-text);font:inherit;font-size:13px;font-weight:700;cursor:pointer;text-decoration:none;transition:opacity .15s ease}
+.ad-bt{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border-radius:9px;border:1px solid var(--bx-border-2);background:var(--bx-surface-2);color:var(--bx-text);font:inherit;font-size:13px;font-weight:700;cursor:pointer;text-decoration:none;transition:opacity .15s ease}
 .ad-bt:disabled{opacity:.5;cursor:not-allowed}
 .ad-bt-pri{background:var(--ac-grad);color:var(--bx-brand-ink);border-color:transparent}
 .ad-bt-perigo{background:transparent;color:var(--bx-red);border-color:color-mix(in srgb,var(--bx-red) 40%,transparent)}
@@ -881,7 +891,7 @@ textarea.ad-in{resize:vertical}
 .ad-orc-l small{font-size:12px;color:var(--bx-text-3)}
 .ad-orc-motivo{grid-column:1 / -1}
 .ad-toggle{display:flex;border-radius:9px;overflow:hidden;border:1px solid var(--bx-border-2)}
-.ad-toggle button{display:inline-flex;align-items:center;gap:4px;min-height:34px;padding:0 10px;border:0;background:transparent;color:var(--bx-text-3);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
+.ad-toggle button{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0 10px;border:0;background:transparent;color:var(--bx-text-3);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
 .ad-toggle button.on{background:color-mix(in srgb,var(--bx-green) 14%,transparent);color:var(--bx-green)}
 .ad-toggle button.on.off{background:color-mix(in srgb,var(--bx-red) 14%,transparent);color:var(--bx-red)}
 .ad-valores{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;align-items:end}
@@ -908,7 +918,7 @@ textarea.ad-in{resize:vertical}
 .ad-queixas{font-size:13px;color:var(--bx-text-2);margin:0}
 .ad-midias{display:flex;flex-wrap:wrap;gap:8px}
 .ad-uploads{display:flex;flex-wrap:wrap;gap:6px}
-.ad-up{position:relative;display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:0 10px;border-radius:8px;border:1px dashed var(--bx-border-2);font-size:12px;font-weight:600;color:var(--bx-text-2);cursor:pointer}
+.ad-up{position:relative;display:inline-flex;align-items:center;gap:5px;min-height:44px;padding:0 10px;border-radius:8px;border:1px dashed var(--bx-border-2);font-size:12px;font-weight:600;color:var(--bx-text-2);cursor:pointer}
 .ad-up:hover{border-color:rgba(var(--ac-1-rgb),.6);color:var(--bx-text)}
 .ad-up input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .ad-up-ocupado{opacity:.6;cursor:progress}
@@ -924,7 +934,10 @@ textarea.ad-in{resize:vertical}
 .ad-tl span{font-size:12.5px;color:var(--bx-text-2);line-height:1.45}
 .ad-tl small{font-size:11px;color:var(--bx-text-3);font-variant-numeric:tabular-nums}
 
-@media (max-width:980px){ .ad-grid{grid-template-columns:1fr} }
+.ad-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom, 0px));z-index:60;width:min(560px,calc(100% - 32px));pointer-events:none}
+.ad-toast p{pointer-events:auto;display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin:0;padding:12px 14px;border-radius:10px;background:var(--bx-surface-2);border:1px solid var(--bx-border-2);box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.ad-toast-x{flex:none;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;margin:-6px -6px -6px 0;border:0;background:transparent;color:inherit;cursor:pointer}
+@media (max-width:980px){ .ad-grid{grid-template-columns:1fr} .ad-lado{order:-1} }
 @media (max-width:640px){
   .sv-adm{padding:20px 16px 48px}
   .ad-cliente{align-items:flex-start;text-align:left}

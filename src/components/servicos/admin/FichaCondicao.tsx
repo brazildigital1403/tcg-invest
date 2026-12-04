@@ -100,6 +100,6 @@ const CSS = `
 .fc-vazio{border-color:color-mix(in srgb,var(--bx-red) 45%,transparent)}
 .fc-danos{display:grid;gap:6px;font-size:12px;font-weight:600;color:var(--bx-text-2)}
 .fc-danos > div{display:flex;flex-wrap:wrap;gap:6px}
-.fc-chip{min-height:32px;padding:0 10px;border-radius:999px;border:1px solid var(--bx-border-2);background:var(--bx-bg);color:var(--bx-text-2);font:inherit;font-size:12.5px;cursor:pointer}
+.fc-chip{min-height:44px;padding:0 10px;border-radius:999px;border:1px solid var(--bx-border-2);background:var(--bx-bg);color:var(--bx-text-2);font:inherit;font-size:12.5px;cursor:pointer}
 .fc-chip.on{border-color:color-mix(in srgb,var(--bx-red) 50%,transparent);background:color-mix(in srgb,var(--bx-red) 12%,transparent);color:var(--bx-text)}
 `

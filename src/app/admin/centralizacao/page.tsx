@@ -13,6 +13,8 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { supabase } from '@/lib/supabaseClient'
 import { numeroServico, fmtDataAnoBRT } from '@/lib/servicos'
+
+type CartaBancada = { pedido_id: string; numero: number; item_id: string; nome: string }
 import MedidorCentralizacao, { FACES, type Face, type FotoOpcao, type MedicaoFace, type ResultadoFace } from '@/components/centralizacao/MedidorCentralizacao'
 import type { CamposLaudo } from '@/components/centralizacao/LaudoBancada'
 import { IconChevronLeft } from '@/components/ui/Icons'
@@ -39,6 +41,7 @@ function Centralizacao() {
     return (
       <div className="ce-pg">
         <style>{CSS}</style>
+        <NaBancada />
         <MedidorCentralizacao
           titulo="Medir centralização"
           subtitulo="Avulsa: nada é gravado. Baixe a imagem anotada ou copie a medida. Para gravar no laudo, abra pelo pedido."
@@ -163,10 +166,40 @@ function PeloPedido({ pedidoId, itemId, hoje }: { pedidoId: string; itemId: stri
   )
 }
 
+// Atalho para medir gravando no laudo: as cartas dos pedidos abertos.
+function NaBancada() {
+  const [cartas, setCartas] = useState<CartaBancada[] | null>(null)
+  useEffect(() => {
+    fetch('/api/admin/servicos?bancada=1', { cache: 'no-store' })
+      .then(r => r.ok ? r.json() : { cartas: [] })
+      .then(d => setCartas(d.cartas || []))
+      .catch(() => setCartas([]))
+  }, [])
+  if (!cartas?.length) return null
+  return (
+    <section className="ce-bancada">
+      <h2>Cartas na bancada</h2>
+      <p className="ce-muted">Abra pela carta para a medida ir direto para o laudo.</p>
+      <div className="ce-lista">
+        {cartas.map(c => (
+          <Link key={c.item_id} href={`/admin/centralizacao?pedido=${c.pedido_id}&item=${c.item_id}`}>
+            <b>{numeroServico(c.numero)}</b> {c.nome}
+          </Link>
+        ))}
+      </div>
+    </section>
+  )
+}
+
 const CSS = `
 .ce-pg{width:100%;box-sizing:border-box;padding:28px 24px 64px;max-width:1280px;margin:0 auto;font-family:var(--font-dm-sans),system-ui,sans-serif;color:var(--bx-text)}
 .ce-voltar{display:inline-flex;align-items:center;gap:4px;min-height:36px;font-size:13px;color:var(--bx-text-2);text-decoration:none;margin-bottom:8px}
 .ce-muted{font-size:13px;color:var(--bx-text-3)}
 .ce-erro{font-size:13.5px;color:var(--bx-red)}
+.ce-bancada{margin-bottom:20px;padding:14px 16px;border:1px solid var(--bx-border-2);border-radius:12px;background:var(--bx-surface)}
+.ce-bancada h2{margin:0 0 4px;font-size:15px}
+.ce-lista{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.ce-lista a{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border-radius:9px;border:1px solid var(--bx-border-2);color:var(--bx-text);text-decoration:none;font-size:13.5px;transition:border-color .15s ease}
+.ce-lista a:hover{border-color:var(--bx-text-3)}
 @media (max-width:700px){.ce-pg{padding:16px 16px 48px}}
 `

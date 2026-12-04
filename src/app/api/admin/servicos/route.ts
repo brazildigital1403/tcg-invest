@@ -13,6 +13,22 @@ export async function GET(req: NextRequest) {
   if (unauth) return unauth
   try {
     const sb = sbAdmin()
+    // ?bancada=1: cartas na bancada, para o medidor avulso abrir pelo pedido.
+    if (req.nextUrl.searchParams.get('bancada') === '1') {
+      const { data: abertos, error: e1 } = await sb.from('servico_solicitacoes')
+        .select('id, numero').in('status', ['recebida', 'proposta', 'em_bancada', 'descansando', 'pronta'])
+        .order('numero', { ascending: true })
+      if (e1) throw new Error(e1.message)
+      const ped = new Map((abertos || []).map(a => [a.id, a.numero]))
+      const { data: its, error: e2 } = ped.size
+        ? await sb.from('servico_itens').select('id, nome, solicitacao_id, aceito').in('solicitacao_id', [...ped.keys()])
+        : { data: [] as { id: string; nome: string; solicitacao_id: string; aceito: boolean | null }[], error: null }
+      if (e2) throw new Error(e2.message)
+      const cartas = (its || []).filter(i => i.aceito !== false)
+        .map(i => ({ pedido_id: i.solicitacao_id, numero: ped.get(i.solicitacao_id) as number, item_id: i.id, nome: i.nome }))
+        .sort((a, b) => a.numero - b.numero)
+      return NextResponse.json({ cartas })
+    }
     const { data: sols, error } = await sb
       .from('servico_solicitacoes')
       .select('id, numero, user_id, servico, prazo, status, valor_declarado_cents, total_cents, created_at, updated_at, proposta_aceita_em')
