@@ -14,7 +14,7 @@ import { supabase } from '@/lib/supabaseClient'
 import { lerLinkColado, motivoLinkRecusado } from '@/lib/pcc/feed'
 import { FEED } from '@/lib/pcc/rotas'
 import {
-  BUCKET_TREND, diaExtenso, diaTitulo, dispararEmailsTrend, erroTrend, horaCurta, nomeDaVez, porDia, quandoAtualizou,
+  BUCKET_TREND, diaExtenso, diaTitulo, dispararEmailsTrend, erroTrend, horaBrasilia, horaCurta, nomeDaVez, porDia, quandoAtualizou,
   type TrendAtual, type VezPublica,
 } from '@/lib/pcc/trend'
 import { Folha } from '../_comum/calendario'
@@ -108,6 +108,14 @@ function CartaoTrend({ t, modo, ocupado, onParticipar, onEntrar, onVer, onEnviar
   onParticipar: (quero: boolean) => void; onEntrar: () => void; onVer: () => void
   onEnviar: () => void; onAusencia: () => void; onDesfazer: () => void
 }) {
+  // Horario e compromisso: "Enviar meu post" so aparece a partir da hora da vez (o banco tambem recusa antes).
+  const [relogio, setRelogio] = useState('')
+  useEffect(() => {
+    const tic = () => setRelogio(horaBrasilia())
+    tic()
+    const i = setInterval(tic, 30000)
+    return () => clearInterval(i)
+  }, [])
   if (t.fase !== 'publicado') {
     const aberta = t.fase === 'inscricoes'
     const prazo = t.inscricoes_ate ?? t.inicio
@@ -189,9 +197,9 @@ function CartaoTrend({ t, modo, ocupado, onParticipar, onEntrar, onVer, onEnviar
             )
             : (
               <>
-                {minha.dia <= t.hoje
+                {minha.dia < t.hoje || (minha.dia === t.hoje && minha.hora.slice(0, 5) <= relogio)
                   ? <button type="button" className="as-btn pri cta" onClick={onEnviar}>Enviar meu post</button>
-                  : <p className="fd-cal-viz">No dia da sua vez, você envia o link do post por aqui.</p>}
+                  : <p className="fd-cal-viz">{minha.dia === t.hoje ? `Às ${horaCurta(minha.hora)} você posta e envia o link por aqui.` : 'Na hora da sua vez, você posta e envia o link por aqui.'}</p>}
                 {minha.dia >= t.hoje && <button type="button" className="as-btn lnk" onClick={onAusencia}>Não vou conseguir postar</button>}
               </>
             )}

@@ -22,6 +22,8 @@ export type DadosEmailTrend = {
   hora?: string
   antes?: Vizinho | null
   depois?: Vizinho | null
+  /** So no 'mudou': a vez que a pessoa tinha antes da mudanca. */
+  era?: { dia: string; hora: string } | null
   quem?: string | null
   motivo?: string | null
   espera?: number | null
@@ -68,7 +70,8 @@ export function renderEmailTrend(d: DadosEmailTrend): { subject: string; html: s
   if (d.tipo === 'mudou') {
     const s = `Sua vez na trend mudou: ${quando}`
     return { subject: s, html: casca(escapeHtml(s), `${T}: agora você posta ${quando}.`, `Sua vez na trend ${am('mudou')}.`,
-      p(`${cap(`${eu}a organização ajustou o calendário da trend ${T}.`)}`) + vez('Sua vez agora', hora, dia) + (viz ? fraco(viz) : '')
+      p(`${cap(`${eu}a organização ajustou o calendário da trend ${T}.`)}`) + vez('Sua vez agora', hora, dia)
+      + (d.era?.dia && d.era.hora ? fraco(`Antes: ${diaExtenso(d.era.dia)}, às ${horaCurta(d.era.hora)}.`) : '') + (viz ? fraco(viz) : '')
       + p('Se o novo horário não der, avise pela página.') + sair) }
   }
   if (d.tipo === 'chamado') {

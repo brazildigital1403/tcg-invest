@@ -71,7 +71,8 @@ export type TrendOrg = {
 /** Historico de participacao nas trends de calendario (so a organizacao le). */
 export type HistoricoTrend = {
   trends: { id: string; titulo: string; inicio: string; cal_status: 'publicado' | 'encerrado'; vezes: number; postaram: number }[]
-  pessoas: { arroba: string; trends: number; postou: number; avisou: number; nao_postou: number; a_postar: number }[]
+  /** atrasou: link enviado mais de 2 horas depois da hora da vez. */
+  pessoas: { arroba: string; trends: number; postou: number; atrasou?: number; avisou: number; nao_postou: number; a_postar: number }[]
 }
 
 /** Quem ocupa uma vez na montagem: membro (com @), nome digitado ou vaga aberta. */
@@ -109,6 +110,11 @@ export function quandoAtualizou(iso: string): string {
   const dia = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: 'numeric', month: 'long' }).format(d)
   const hm = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hour12: false }).format(d)
   return `${dia}, às ${horaCurta(hm)}`
+}
+
+/** "HH:MM" de agora no relogio de Brasilia. */
+export function horaBrasilia(d: Date = new Date()): string {
+  return new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hour12: false }).format(d)
 }
 
 /** Soma dias a uma data AAAA-MM-DD. */
@@ -193,7 +199,8 @@ export function erroTrend(msg?: string | null): string {
   if (m.includes('vez_repetida')) return 'Tem dois nomes no mesmo dia e horário.'
   if (m.includes('vez_invalida')) return 'Alguma vez do calendário não está certa. Confira os nomes e tente de novo.'
   if (m.includes('vez_nao_encontrada')) return 'Essa vez mudou. Abra o calendário de novo.'
-  if (m.includes('ainda_nao')) return 'Dá para enviar o post a partir do dia da sua vez.'
+  if (m.includes('ainda_nao')) return 'Dá para enviar o post a partir da hora da sua vez.'
+  if (m.includes('nome_solto')) return 'Só entra no calendário quem está no Club. Tire os nomes digitados e publique de novo.'
   if (m.includes('imagem_invalida')) return 'Não deu para usar essa imagem. Envie de novo.'
   if (m.includes('ja_postou')) return 'Você já enviou o post dessa vez.'
   if (m.includes('vez_passou')) return 'Essa vez já passou.'

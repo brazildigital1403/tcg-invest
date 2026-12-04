@@ -33,6 +33,8 @@ export async function GET(req: NextRequest) {
   if (error) console.error('[cron-trend-lembrete] lembretes:', error.message)
 
   const enviados = await esvaziarFilaEmailsTrend(sb, 'cron-trend-lembrete')
+  // Uma linha por execucao: e o unico rastro de que o cron rodou quando nao ha nada a fazer.
+  console.log(`[cron-trend-lembrete] vezes=${vezes ?? 'erro'} emails=${enviados ?? 'erro'}`)
   if (error || enviados === null) return NextResponse.json({ error: 'falha', vezes: vezes ?? null, enviados }, { status: 500 })
   return NextResponse.json({ ok: true, vezes: vezes ?? 0, enviados })
 }

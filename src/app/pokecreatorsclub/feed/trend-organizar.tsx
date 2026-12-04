@@ -119,11 +119,10 @@ function EditorTrend({ trend, hoje, onSalvou, onFechar }: { trend: Trend; hoje: 
   const [inicio, setInicio] = useState(trend.vezes[0]?.dia ?? trend.inicio)
   const [horarios, setHorarios] = useState<string[]>(trend.horarios.length ? trend.horarios : HORARIOS_PADRAO)
   const [fila, setFila] = useState<Ocupante[]>(() => (trend.vezes.length
-    ? trend.vezes.map((v): Ocupante => (v.user_id ? { t: 'membro', user_id: v.user_id, arroba: v.arroba ?? '?' } : v.nome ? { t: 'nome', nome: v.nome } : { t: 'vaga' }))
+    ? trend.vezes.map((v): Ocupante => (v.user_id ? { t: 'membro', user_id: v.user_id, arroba: v.arroba ?? '?' } : { t: 'vaga' }))
     : trend.inscritos.map((p): Ocupante => ({ t: 'membro', user_id: p.user_id, arroba: p.arroba }))))
   const [aberta, setAberta] = useState<number | null>(null)
   const [passo, setPasso] = useState<'montar' | 'previa'>('montar')
-  const [novoNome, setNovoNome] = useState('')
   const [novoHorario, setNovoHorario] = useState('')
   const [ocupado, setOcupado] = useState<'' | 'rascunho' | 'publicar'>('')
   const [erro, setErro] = useState('')
@@ -137,11 +136,6 @@ function EditorTrend({ trend, hoje, onSalvou, onFechar }: { trend: Trend; hoje: 
   const mexer = (f: (a: Ocupante[]) => Ocupante[]) => { setFila(a => f([...a])); setAberta(null); setPublicou(false) }
   const mover = (i: number, d: -1 | 1) => mexer(a => { const j = i + d; if (j < 0 || j >= a.length) return a; [a[i], a[j]] = [a[j], a[i]]; return a })
   const sortear = () => mexer(a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]] } return a })
-  function porNome() {
-    const n = novoNome.trim()
-    if (!n) return
-    mexer(a => [...a, { t: 'nome', nome: n.slice(0, 40) }]); setNovoNome('')
-  }
   function porHorario() {
     if (!/^\d{2}:\d{2}$/.test(novoHorario) || horarios.includes(novoHorario)) return
     setHorarios(h => [...h, novoHorario].sort()); setNovoHorario(''); setPublicou(false)
@@ -153,7 +147,7 @@ function EditorTrend({ trend, hoje, onSalvou, onFechar }: { trend: Trend; hoje: 
       p_trend: trend.id,
       p: {
         titulo: titulo.trim(), capa, inicio, inscricoes_ate: trend.inscricoes_ate, horarios,
-        vezes: vezes.map(v => ({ dia: v.dia, hora: v.hora, user_id: v.user_id, nome: v.nome })),
+        vezes: vezes.map(v => ({ dia: v.dia, hora: v.hora, user_id: v.user_id })),
       },
       p_publicar: publicar,
     })
@@ -234,13 +228,7 @@ function EditorTrend({ trend, hoje, onSalvou, onFechar }: { trend: Trend; hoje: 
             <button type="button" className="as-btn" disabled={fila.length < 2} onClick={sortear}>Sortear a ordem</button>
             <button type="button" className="as-btn" onClick={() => mexer(a => [...a, { t: 'vaga' }])}>Adicionar vez vaga</button>
           </div>
-          <div className="fd-cal-campo">
-            <label className="fd-cal-rot" htmlFor="fd-cal-nome">Adicionar nome (quem pediu por fora)</label>
-            <div className="fd-cal-linha">
-              <input id="fd-cal-nome" className="as-in" maxLength={40} value={novoNome} onChange={e => setNovoNome(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') porNome() }} placeholder="Ex.: Bruno" />
-              <button type="button" className="as-btn" disabled={!novoNome.trim()} onClick={porNome}>Adicionar</button>
-            </div>
-          </div>
+          <p className="as-hint">Só entra no calendário quem está no Club. Quem pediu por fora entra no Club e toca em &quot;Quero participar&quot;.</p>
 
           {semVez.length > 0 && (
             <>
@@ -413,6 +401,7 @@ function Historico({ versao }: { versao: number }) {
                   <b>@{p.arroba}</b>
                   <small>
                     {n(p.trends, 'trend', 'trends')} · postou {p.postou}
+                    {(p.atrasou ?? 0) > 0 ? ` · ${p.atrasou} com atraso` : ''}
                     {p.avisou > 0 ? ` · avisou que não conseguia ${p.avisou}` : ''}
                     {p.nao_postou > 0 ? ` · deixou passar ${p.nao_postou}` : ''}
                     {p.a_postar > 0 ? ` · ${p.a_postar} por vir` : ''}
