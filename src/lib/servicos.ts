@@ -500,6 +500,28 @@ export const MIDIAS_ADMIN = [
   { tipo: 'laudo', rotulo: 'Laudo (PDF ou imagem)', porItem: true },
 ] as const
 
+// Proximo passo do laudo: escolha fechada + complemento opcional, sem citar
+// nota (ja saiu "Proximo passo: Sim" para o cliente). Grava como texto unico
+// "Opcao. complemento" para o relatorio e o e-mail lerem sem mudanca.
+export const PROXIMOS_PASSOS = [
+  'Graduar como está',
+  'Restaurar antes de graduar',
+  'Nova avaliação depois do descanso',
+  'Guardar na coleção sem graduar',
+  'Não recomendamos graduar',
+] as const
+export function separarPasso(v: string | null | undefined): { opcao: string; complemento: string } {
+  const t = (v || '').trim()
+  const op = PROXIMOS_PASSOS.find(o => t === o || t.startsWith(`${o}.`))
+  if (!op) return { opcao: '', complemento: t }
+  return { opcao: op, complemento: t.slice(op.length).replace(/^\.\s*/, '') }
+}
+export function juntarPasso(opcao: string, complemento: string): string {
+  const c = complemento.trim()
+  if (!opcao) return c
+  return c ? `${opcao}. ${c}` : opcao
+}
+
 export const CAMPOS_LAUDO = [
   { k: 'centralizacao_frente', rotulo: 'Centralização frente', ex: '55/45' },
   { k: 'centralizacao_verso', rotulo: 'Centralização verso', ex: '60/40' },
@@ -756,14 +778,15 @@ export const PILARES = [
   { id: 'superficie', rotulo: 'Superfície' },
 ] as const
 export const DANOS = [
-  { id: 'arranhoes', rotulo: 'Arranhões' },
-  { id: 'whitening', rotulo: 'Whitening' },
-  { id: 'dobras', rotulo: 'Dobras' },
-  { id: 'amassados', rotulo: 'Amassados' },
-  { id: 'manchas', rotulo: 'Manchas' },
-  { id: 'print_lines', rotulo: 'Print lines' },
-  { id: 'impressao', rotulo: 'Imperfeição de impressão' },
-  { id: 'residuos', rotulo: 'Resíduos' },
+  // Rotulos unicos (04/12/2026), os mesmos da queixa do cliente; o id nao muda.
+  { id: 'arranhoes', rotulo: 'Risco na superfície' },
+  { id: 'whitening', rotulo: 'Borda ou canto branco' },
+  { id: 'dobras', rotulo: 'Vinco' },
+  { id: 'amassados', rotulo: 'Amassado' },
+  { id: 'manchas', rotulo: 'Mancha' },
+  { id: 'print_lines', rotulo: 'Linha de impressão' },
+  { id: 'impressao', rotulo: 'Falha de impressão de fábrica' },
+  { id: 'residuos', rotulo: 'Resíduo ou sujeira' },
   { id: 'alteracao', rotulo: 'Alteração aparente' },
 ] as const
 export const IDENTIFICACAO = [

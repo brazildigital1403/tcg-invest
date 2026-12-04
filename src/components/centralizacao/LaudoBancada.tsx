@@ -6,6 +6,7 @@
 // escrita a mao e so ganha um aviso se passar do que a centralizacao permite.
 
 import { CAMPOS_LAUDO, GRADUADORAS, lerFaixaNota } from '@/lib/servicos'
+import CampoProximoPasso from '@/components/servicos/admin/CampoProximoPasso'
 import { escadasDeCentralizacao, avisoFaixa } from '@/lib/centralizacao/graduadoras'
 import type { Medida } from '@/lib/centralizacao/medida'
 import { IconWarning } from '@/components/ui/Icons'
@@ -62,6 +63,14 @@ export default function LaudoBancada({ valor, onChange, centralizacao, frente, v
                 </button>
               )}
               {escolhida && <small>{escolhida.quando}</small>}
+            </label>
+          )
+        }
+        if (c.k === 'proximo_passo') {
+          return (
+            <label key={c.k} className="lb-campo">
+              <span>{c.rotulo}</span>
+              <CampoProximoPasso classe="lb-in" valor={valor[c.k] || ''} onChange={v => set(c.k, v)} />
             </label>
           )
         }

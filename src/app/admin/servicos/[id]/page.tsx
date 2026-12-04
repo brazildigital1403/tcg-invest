@@ -20,6 +20,7 @@ import FichaCondicaoForm from '@/components/servicos/admin/FichaCondicao'
 import ChecklistFotos from '@/components/servicos/admin/ChecklistFotos'
 import PropostaEditor, { type Procedimento } from '@/components/servicos/admin/PropostaEditor'
 import { useAvisoNaoSalvo } from '@/components/servicos/admin/useAvisoNaoSalvo'
+import CampoProximoPasso from '@/components/servicos/admin/CampoProximoPasso'
 import { IconChevronLeft, IconWhatsApp, IconCheck, IconClose, IconUpload, IconWarning, IconHistory, IconTruck } from '@/components/ui/Icons'
 import GaleriaMidias from '@/components/servicos/GaleriaMidias'
 import Rastreio from '@/components/servicos/Rastreio'
@@ -251,7 +252,14 @@ export default function AdminServicoPage({ params }: { params: Promise<{ id: str
                 && !confirm(`O pagamento ${primeira.etapa === 'sinal' ? 'do sinal' : 'do orçamento'} ainda não foi confirmado. Marcar a carta como recebida mesmo assim?`)) return Promise.resolve(false)
               return acao({ acao: 'status', para, ...extra }, `status-${para}`, `Status: ${STATUS_SERVICO[para]}.`)
             }}
-            enviarProposta={() => acao({ acao: 'enviar_proposta' }, 'enviar_proposta', 'Proposta enviada ao cliente.')}
+            enviarProposta={() => {
+              // Aviso, nao trava: dano marcado na ficha de entrada sem procedimento na proposta.
+              const soltos = itens.filter(i => i.aceito !== false
+                && ((i.ficha_entrada?.danos_frente?.length || 0) + (i.ficha_entrada?.danos_verso?.length || 0)) > 0
+                && !procedimentos.some(p => p.item_id === i.id))
+              if (soltos.length && !confirm(`${soltos.map(i => i.nome).join(', ')}: tem dano marcado na ficha de entrada e nenhum procedimento na proposta. O termo diz que o cliente foi informado da condição. Enviar mesmo assim?`)) return Promise.resolve(false)
+              return acao({ acao: 'enviar_proposta' }, 'enviar_proposta', 'Proposta enviada ao cliente.')
+            }}
           />
 
           <section className="ad-card">
@@ -783,6 +791,8 @@ function CartaAdmin({ idx, pedidoId, item, status, servico, midias, procs, ocupa
                   <span>{c.rotulo}</span>
                   {c.k === 'caderno'
                     ? <textarea className="ad-in" rows={3} placeholder={c.ex} value={laudo[c.k] || ''} onChange={e => setLaudo(l => ({ ...l, [c.k]: e.target.value }))} />
+                    : c.k === 'proximo_passo'
+                      ? <CampoProximoPasso classe="ad-in" valor={laudo[c.k] || ''} onChange={v => setLaudo(l => ({ ...l, [c.k]: v }))} />
                     : c.k === 'graduadora'
                       ? (
                         <select className="ad-in" value={laudo[c.k] || ''} onChange={e => setLaudo(l => ({ ...l, [c.k]: e.target.value }))}>

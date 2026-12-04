@@ -493,11 +493,11 @@ function Pedido({ id }: { id: string }) {
           <section className="sp-card">
             <h2>Linha do tempo</h2>
             <ol className="sp-tl">
-              {[...eventos].reverse().map(e => (
+              {linhaDoTempo(eventos).reverse().map(e => (
                 <li key={e.id}>
-                  <b>{e.status === 'fotos_completas' ? 'Fotos recebidas' : STATUS_SERVICO[e.status] || e.status}</b>
+                  <b>{e.titulo}</b>
                   {e.nota && <span>{e.nota}</span>}
-                  <small>{fmtDataHoraBRT.format(new Date(e.created_at))}</small>
+                  <small>{e.desde ? `${fmtDataHoraBRT.format(new Date(e.desde))} a ` : ''}{fmtDataHoraBRT.format(new Date(e.created_at))}</small>
                 </li>
               ))}
             </ol>
@@ -555,6 +555,37 @@ function FichaComparada({ entrada, saida }: { entrada: FichaCondicao; saida: Fic
       )}
     </div>
   )
+}
+
+// Linha do tempo do cliente, so na exibicao (04/12/2026): pagamento, recado e
+// cobranca ganham titulo proprio em vez do status da hora; o vaivem entre
+// bancada e descanso vira uma linha so, com o numero de descansos.
+type EventoTl = { id: string; status: string; nota: string | null; created_at: string }
+function linhaDoTempo(eventos: EventoTl[]) {
+  const RECADO = 'Atualização para o cliente: '
+  const out: { id: string; titulo: string; nota: string | null; created_at: string; desde?: string; ciclo?: boolean; descansos?: number }[] = []
+  for (const e of eventos) {
+    const n = e.nota || ''
+    let titulo = e.status === 'fotos_completas' ? 'Fotos recebidas' : STATUS_SERVICO[e.status] || e.status
+    let nota: string | null = e.nota
+    if (e.status === 'cobranca_servico') titulo = 'Cobrança do serviço'
+    else if (/^(Pix|Cartão) confirmado/.test(n) || n === 'Pagamento via Pix confirmado') titulo = 'Pagamento confirmado'
+    else if (/^(Estorno|Devolução) de/.test(n)) titulo = 'Devolução de valor'
+    else if (n.startsWith('Cliente avisou que fez o Pix')) titulo = 'Pix informado por você'
+    else if (n.startsWith(RECADO)) { titulo = 'Recado da Bynx'; nota = n.slice(RECADO.length) }
+    else if (n === 'Lembrete enviado ao cliente') titulo = 'Lembrete enviado'
+    const ciclo = (e.status === 'em_bancada' || e.status === 'descansando') && !nota
+    const ult = out[out.length - 1]
+    if (ciclo && ult?.ciclo) {
+      ult.desde = ult.desde || ult.created_at
+      ult.created_at = e.created_at
+      if (e.status === 'descansando') ult.descansos = (ult.descansos || 0) + 1
+      ult.titulo = `Na bancada · ${ult.descansos || 0} ${ult.descansos === 1 ? 'descanso' : 'descansos'}`
+      continue
+    }
+    out.push({ id: e.id, titulo, nota, created_at: e.created_at, ciclo, descansos: e.status === 'descansando' ? 1 : 0 })
+  }
+  return out
 }
 
 const CSS = `
