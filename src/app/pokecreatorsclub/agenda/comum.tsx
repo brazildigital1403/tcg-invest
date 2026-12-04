@@ -12,7 +12,7 @@ import { AS_CSS, Ico, VoltarClub } from '../amigo-secreto/estilo'
 import { BlocoData, CAL_CSS } from '../_comum/calendario'
 
 export function Casca({ children, logado, onEntrar, voltar, rotuloVoltar, titulo }: {
-  children: React.ReactNode; logado: boolean; onEntrar: () => void
+  children: React.ReactNode; logado: boolean | undefined; onEntrar: () => void
   voltar: string; rotuloVoltar?: string; titulo: string
 }) {
   return (
@@ -21,7 +21,10 @@ export function Casca({ children, logado, onEntrar, voltar, rotuloVoltar, titulo
         <div className="as-wrap">
           <VoltarClub href={voltar} rotulo={rotuloVoltar} />
           <span className="t">{titulo}</span>
-          {logado
+          {/* logado indefinido = sessao ainda sendo lida: nem Entrar nem conta, para nao piscar. */}
+          {logado === undefined
+            ? <span aria-hidden style={{ width: 44, height: 44, flex: 'none' }} />
+            : logado
             ? <Link href="/minha-conta" className="as-ib" aria-label="Minha conta"><Ico n="user" s={22} /></Link>
             : <button type="button" className="as-btn lnk sm" style={{ minHeight: 44, width: 'auto' }} onClick={onEntrar}>Entrar</button>}
         </div>

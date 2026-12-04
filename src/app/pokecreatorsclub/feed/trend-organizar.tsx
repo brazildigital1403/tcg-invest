@@ -379,11 +379,22 @@ function ResumoTrend({ trend, hoje, onMontar, onEncerrou, onResolveu }: {
 function Historico({ versao }: { versao: number }) {
   const [h, setH] = useState<HistoricoTrend | null>(null)
   const [aberto, setAberto] = useState(false)
+  const [volta, setVolta] = useState(0)
+  const [ocupada, setOcupada] = useState('')
+  const [erro, setErro] = useState('')
   useEffect(() => {
     let vivo = true
     supabase.rpc('club_trend_historico').then(({ data, error }) => { if (vivo && !error) setH(data as HistoricoTrend) })
     return () => { vivo = false }
-  }, [versao])
+  }, [versao, volta])
+  // Tira da casa do Club (ou devolve) uma trend encerrada. So muda o carrossel de Trends da casa.
+  async function casa(id: string, mostrar: boolean) {
+    setOcupada(id); setErro('')
+    const { error } = await supabase.rpc('club_trend_na_casa', { p_trend: id, p_mostrar: mostrar })
+    setOcupada('')
+    if (error) { setErro(erroTrend(error.message)); return }
+    setVolta(v => v + 1)
+  }
   if (!h || h.trends.length === 0) return null
   const n = (q: number, um: string, mais: string) => `${q} ${q === 1 ? um : mais}`
   return (
@@ -416,11 +427,17 @@ function Historico({ versao }: { versao: number }) {
               <li key={t.id} className="fd-cal-hist">
                 <span className="q">
                   <b>{t.titulo}</b>
-                  <small>Começou em {diaExtenso(t.inicio)} · {t.postaram} de {n(t.vezes, 'vez', 'vezes')} com post{t.cal_status === 'encerrado' ? ' · encerrada' : ''}</small>
+                  <small>Começou em {diaExtenso(t.inicio)} · {t.postaram} de {n(t.vezes, 'vez', 'vezes')} com post{t.cal_status === 'encerrado' ? ' · encerrada' : ''}{t.cal_status === 'encerrado' && t.na_casa === false ? ' · fora da casa do Club' : ''}</small>
                 </span>
+                {t.cal_status === 'encerrado' && t.postaram > 0 && t.na_casa !== undefined && (
+                  <button type="button" className="as-btn lnk sm fd-cal-casa" disabled={ocupada === t.id} onClick={() => casa(t.id, !t.na_casa)}>
+                    {ocupada === t.id ? 'Salvando...' : t.na_casa ? 'Tirar da casa' : 'Voltar para a casa'}
+                  </button>
+                )}
               </li>
             ))}
           </ul>
+          {erro && <div className="as-erro" role="alert">{erro}</div>}
         </>
       )}
       <button type="button" className="as-btn" style={{ marginTop: 8 }} aria-expanded={aberto} onClick={() => setAberto(a => !a)}>{aberto ? 'Fechar o histórico' : 'Ver o histórico'}</button>
@@ -474,7 +491,8 @@ export const TREND_ORG_CSS = `
 .fd-cal-aus small{margin-top:6px}
 .fd-cal-aus .as-btn.lnk{white-space:nowrap}
 .fd-cal-hist{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 0;border-bottom:1px solid var(--bx-border)}
-.fd-cal-hist .q{display:flex;flex-direction:column;min-width:0}
+.fd-cal-hist .q{display:flex;flex-direction:column;min-width:0;flex:1 1 auto}
+.fd-cal-hist .fd-cal-casa{flex:none;width:auto;min-height:44px;white-space:nowrap}
 .fd-cal-hist b{font-size:14.5px}
 .fd-cal-hist small{font-size:13px;line-height:19px;color:var(--bx-text-2)}
 .fd-cal-up{border:1px dashed var(--bx-border-2);border-radius:10px;min-height:76px;display:flex;align-items:center;gap:12px;padding:10px 12px;font-size:13px;color:var(--bx-text-2)}

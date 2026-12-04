@@ -322,6 +322,8 @@ export default function FeedClient({ inicial, destaquesIniciais }: { inicial: Li
   const itens = useMemo(() => lista?.itens ?? [], [lista])
   const filtrado = !!filtro.rede || !!filtro.tema
   const naLista = aba === 'para_ver' || aba === 'recentes'
+  // Em Organizar o Postar flutuante sai: ele cobria a ultima linha da lista no celular.
+  const fabSome = fabFora || aba === 'organizar'
 
   const abas = useMemo(() => {
     const a: { id: Aba; rotulo: string }[] = []
@@ -615,7 +617,7 @@ export default function FeedClient({ inicial, destaquesIniciais }: { inicial: Li
   )
 
   return (
-    <Casca logado={!!logado} onEntrar={() => openLogin({ next: FEED, cta: 'Entrar no Club' })} voltar={CLUB} titulo="Feed">
+    <Casca logado={logado} onEntrar={() => openLogin({ next: FEED, cta: 'Entrar no Club' })} voltar={CLUB} titulo="Feed">
       <div className="fd">
         <div className="fd-layout">
           <div className="fd-bd">
@@ -634,7 +636,7 @@ export default function FeedClient({ inicial, destaquesIniciais }: { inicial: Li
         </div>
 
         {modo === 'membro'
-          ? <button type="button" className={`fv-fab${fabFora ? ' fora' : ''}`} onClick={abrirPostar} tabIndex={fabFora ? -1 : 0}><Ico n="plus" s={20} />Postar</button>
+          ? <button type="button" className={`fv-fab${fabSome ? ' fora' : ''}`} onClick={abrirPostar} tabIndex={fabSome ? -1 : 0}><Ico n="plus" s={20} />Postar</button>
           : (
             <div className="fd-fixa fd-so-cel">
               <div className="in">

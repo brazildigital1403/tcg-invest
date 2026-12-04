@@ -70,7 +70,7 @@ export type TrendOrg = {
 
 /** Historico de participacao nas trends de calendario (so a organizacao le). */
 export type HistoricoTrend = {
-  trends: { id: string; titulo: string; inicio: string; cal_status: 'publicado' | 'encerrado'; vezes: number; postaram: number }[]
+  trends: { id: string; titulo: string; inicio: string; cal_status: 'publicado' | 'encerrado'; na_casa?: boolean; vezes: number; postaram: number }[]
   /** atrasou: link enviado mais de 2 horas depois da hora da vez. */
   pessoas: { arroba: string; trends: number; postou: number; atrasou?: number; avisou: number; nao_postou: number; a_postar: number }[]
 }
