@@ -14,7 +14,7 @@ import { requireAdmin } from '@/lib/admin-auth'
 import {
   numeroServico, brl, SERVICOS, PRAZOS, GUIA_EMBALAGEM, linkRastreio, fmtDataHoraAnoBRT,
   ESCALA, PILARES, CAMPOS_LAUDO, FOTOS_ENTRADA, FOTOS_SAIDA, compararFicha, fotosFaltando, faltasDoLaudo,
-  etapaDevida, type FichaCondicao, type EtapaPagamento, type LinhaPagamento,
+  etapaDevida, type FichaCondicao, type EtapaPagamento, type LinhaPagamento, ROTULO_VALOR_DECLARADO, prazoTexto,
 } from '@/lib/servicos'
 import { sendServicoClienteEmail, sendServicoProntaEmail, SERVICO_PRONTA_DETALHE, type ServicoProntaItem } from '@/lib/email'
 import { cotarFrete, pacoteServicoVolta } from '@/lib/melhor-envio'
@@ -122,9 +122,16 @@ export async function urlDeUpload(path: string) {
 // envio nunca derruba a rota: loga e segue.
 
 export type EtapaEmail = 'recebido' | 'orcado' | 'recusado_bynx' | 'aceito' | 'liberado_envio' | 'cobrar_servico' | 'servico_pago' | 'recebida' | 'proposta' | 'pronta' | 'enviada' | 'estorno'
+  // ★ 04/12/2026: o cliente ficava mudo entre o pagamento do servico e a carta
+  // pronta (#S-0006, 4 semanas). em_bancada manda e-mail na 1a entrada,
+  // descansando so o sino, entregue libera o relatorio, atualizacao e o recado
+  // escrito pelo Du no painel.
+  | 'em_bancada' | 'descansando' | 'entregue' | 'atualizacao'
 
 /** Dados que so o e-mail de estorno precisa (o resto do pedido vem do banco). */
 export interface ExtraEmailEstorno { valorCents: number; metodo: 'stripe' | 'pix_manual'; em: string }
+/** Recado livre do Du ao cliente (etapa 'atualizacao'). */
+export interface ExtraAtualizacao { texto: string }
 
 const APP = process.env.NEXT_PUBLIC_APP_URL || 'https://bynx.gg'
 const reais = (c: number | null | undefined) => `R$ ${brl((c || 0) / 100)}`
@@ -353,9 +360,13 @@ const SINO_SERVICO: Partial<Record<EtapaEmail, { t: string; m: string | ((totalC
   estorno: { t: 'Estorno registrado', m: 'o valor está no pedido.' },
   pronta: { t: 'Sua carta está pronta', m: 'veja as fotos e o laudo no pedido.' },
   enviada: { t: 'Sua carta está a caminho', m: 'o rastreio está no pedido.' },
+  em_bancada: { t: 'Sua carta está na bancada', m: 'o trabalho começou. Você acompanha cada etapa no pedido.' },
+  descansando: { t: 'Sua carta está descansando', m: `depois da prensa ela descansa cerca de ${PRAZOS.descansoHoras} horas sem ser mexida.` },
+  entregue: { t: 'Relatório da bancada liberado', m: 'o relatório completo da sua carta está no pedido.' },
+  atualizacao: { t: 'Atualização do seu pedido', m: 'a Bynx deixou um recado no pedido.' },
 }
 
-export async function notificarCliente(solicitacaoId: string, etapa: EtapaEmail, extra?: ExtraEmailEstorno) {
+export async function notificarCliente(solicitacaoId: string, etapa: EtapaEmail, extra?: ExtraEmailEstorno | ExtraAtualizacao) {
   try {
     const sb = sbAdmin()
     const { data: sols } = await sb.from('servico_solicitacoes')
@@ -387,6 +398,8 @@ export async function notificarCliente(solicitacaoId: string, etapa: EtapaEmail,
     const aceitas = (itens || []).filter(i => i.aceito !== false)
     const recusadas = (itens || []).filter(i => i.aceito === false)
     const base = { to: u.email, nome: u.name }
+    const pre = sol.servico === 'pre_grading'
+    const prazo = prazoTexto(sol.servico)
 
     if (etapa === 'recebido') {
       await sendServicoClienteEmail({
@@ -402,11 +415,13 @@ export async function notificarCliente(solicitacaoId: string, etapa: EtapaEmail,
         ...base, assunto: `Orçamento do pedido ${numero}`, selo: 'Orçamento pronto', titulo: `Seu orçamento: ${reais(sol.total_cents)}`,
         paragrafos: [
           `Analisamos as fotos. ${aceitas.length === 1 ? 'Uma carta pode' : `${aceitas.length} cartas podem`} ser tratada${aceitas.length === 1 ? '' : 's'}${recusadas.length ? `, e ${recusadas.length === 1 ? 'uma ficou' : `${recusadas.length} ficaram`} de fora (o motivo está no pedido)` : ''}.`,
-          'Para seguir, abra o pedido, leia o termo e aprove. Você paga agora só o sinal (frete de volta e valor declarado nos Correios); o serviço é cobrado depois que a carta chegar e você aprovar a proposta de tratamento.',
+          pre
+            ? 'Para seguir, abra o pedido, leia o termo e aprove. No pré-grading o pagamento é um só, no aceite, e libera o endereço de envio.'
+            : 'Para seguir, abra o pedido, leia o termo e aprove. Você paga agora só o sinal (frete de volta e a taxa dos Correios pelo valor declarado); o serviço é cobrado depois que a carta chegar e você aprovar a proposta de tratamento.',
         ],
         linhas: [
           { rotulo: 'Serviço', valor: reais(sol.orcamento_cents) },
-          ...(sol.seguro_cents ? [{ rotulo: 'Valor declarado nos Correios', valor: reais(sol.seguro_cents) }] : []),
+          ...(sol.seguro_cents ? [{ rotulo: ROTULO_VALOR_DECLARADO, valor: reais(sol.seguro_cents) }] : []),
           ...(sol.frete_volta_cents ? [{ rotulo: 'Frete de volta', valor: reais(sol.frete_volta_cents) }] : []),
           { rotulo: 'Total', valor: reais(sol.total_cents) },
         ],
@@ -417,7 +432,9 @@ export async function notificarCliente(solicitacaoId: string, etapa: EtapaEmail,
       await sendServicoClienteEmail({
         ...base, assunto: `Sobre o seu pedido ${numero}`, selo: servico, titulo: 'Desta vez a resposta é não',
         paragrafos: [
-          'Analisamos as fotos com cuidado e nenhuma das cartas pode ser tratada sem uma intervenção que a tornaria ingraduável, como tinta, cola ou corte.',
+          pre
+            ? 'Analisamos as fotos com cuidado e, desta vez, não conseguimos fazer a avaliação destas cartas com a precisão que o pré-grading pede.'
+            : 'Analisamos as fotos com cuidado e nenhuma das cartas pode ser tratada sem uma intervenção que a tornaria ingraduável, como tinta, cola ou corte.',
           'Preferimos dizer isso agora, antes de você enviar qualquer coisa. O motivo de cada carta está no pedido.',
         ],
         cta,
@@ -431,7 +448,7 @@ export async function notificarCliente(solicitacaoId: string, etapa: EtapaEmail,
           titulo: devida.etapa === 'sinal' ? `Falta o sinal de ${reais(devida.valor_cents)}` : `Falta o pagamento de ${reais(devida.valor_cents)}`,
           paragrafos: [
             devida.etapa === 'sinal'
-              ? 'O sinal cobre o frete de volta da sua carta e o valor declarado nos Correios. O valor do serviço só é cobrado depois, quando você aprovar a proposta de tratamento.'
+              ? 'O sinal cobre o frete de volta da sua carta e a taxa dos Correios pelo valor declarado. O valor do serviço só é cobrado depois, quando você aprovar a proposta de tratamento.'
               : 'Assim que o pagamento cair, liberamos o endereço de envio.',
             'Depois do Pix, a Bynx confirma o pagamento e o endereço de envio aparece na página do pedido e no seu e-mail.',
           ],
@@ -459,7 +476,7 @@ export async function notificarCliente(solicitacaoId: string, etapa: EtapaEmail,
         ...base, assunto: `Pagamento do serviço: pedido ${numero}`, selo: 'Proposta aprovada', titulo: `Falta o serviço: ${reais(devida.valor_cents)}`,
         paragrafos: [
           'Recebemos a sua decisão sobre a proposta de tratamento.',
-          'Com o pagamento do serviço, a carta vai para a bancada e o prazo começa a contar.',
+          `Com o pagamento do serviço, a carta vai para a bancada e o prazo começa a contar${prazo ? `: ${prazo}` : ''}.`,
         ],
         destaque: blocoPix(devida.valor_cents, numero),
         cta: { rotulo: 'Ver o pedido', href: link },
@@ -468,7 +485,7 @@ export async function notificarCliente(solicitacaoId: string, etapa: EtapaEmail,
       await sendServicoClienteEmail({
         ...base, assunto: `Pagamento confirmado: pedido ${numero}`, selo: 'Pagamento confirmado', titulo: 'Sua carta vai para a bancada',
         paragrafos: [
-          'O pagamento do serviço foi confirmado. A partir de agora a sua carta está na fila da bancada e o prazo começou a contar.',
+          `O pagamento do serviço foi confirmado. A partir de agora a sua carta está na fila da bancada e o prazo começou a contar${prazo ? `: ${prazo}` : ''}.`,
           'Você acompanha cada etapa na página do pedido.',
         ],
         cta,
@@ -477,7 +494,9 @@ export async function notificarCliente(solicitacaoId: string, etapa: EtapaEmail,
       await sendServicoClienteEmail({
         ...base, assunto: `Sua carta chegou: pedido ${numero}`, selo: 'Carta recebida', titulo: 'Sua carta chegou na bancada',
         paragrafos: [
-          'O pacote foi aberto em vídeo e cada carta ganhou um número de custódia. Agora ela passa pela ficha de condição e pelas fotos de entrada, e em seguida você recebe a proposta de tratamento para aprovar.',
+          pre
+            ? `O pacote foi aberto em vídeo e cada carta ganhou um número de custódia. Agora ela passa pela ficha de condição, pelas fotos de entrada e pela avaliação${prazo ? `, em até ${prazo}` : ''}.`
+            : 'O pacote foi aberto em vídeo e cada carta ganhou um número de custódia. Agora ela passa pela ficha de condição e pelas fotos de entrada, e em seguida você recebe a proposta de tratamento para aprovar.',
         ],
         linhas: aceitas.filter(i => i.custodia).map(i => ({ rotulo: i.nome, valor: i.custodia as string })),
         cta,
@@ -488,12 +507,12 @@ export async function notificarCliente(solicitacaoId: string, etapa: EtapaEmail,
         paragrafos: [
           'Registramos a condição de cada carta na chegada, com fotos de frente, verso, cantos e bordas.',
           'Para cada carta, a proposta mostra o que foi encontrado, o que fazer, o resultado esperado, o risco e a alternativa de não mexer. Você aprova ou recusa cada procedimento.',
-          `Nada começa sem a sua decisão. O prazo${PRAZOS.padraoDiasUteis ? ` de ${PRAZOS.padraoDiasUteis} dias úteis` : ''} conta a partir dela.`,
+          `Nada começa sem a sua decisão. ${prazo ? `O prazo de bancada é de ${prazo}.` : ''}`.trim(),
         ],
         cta: { rotulo: 'Ver e decidir a proposta', href: link },
       })
     } else if (etapa === 'estorno') {
-      if (!extra || !(extra.valorCents > 0)) return
+      if (!extra || !('valorCents' in extra) || !(extra.valorCents > 0)) return
       const quando = fmtDataHoraAnoBRT.format(extra.em).replace(' ', ' às ')
       await sendServicoClienteEmail({
         ...base,
@@ -508,6 +527,34 @@ export async function notificarCliente(solicitacaoId: string, etapa: EtapaEmail,
           : [
             `Registramos a devolução de ${reais(extra.valorCents)} por Pix referente ao pedido ${numero}, em ${quando} (horário de Brasília).`,
           ],
+        cta,
+      })
+    } else if (etapa === 'em_bancada') {
+      await sendServicoClienteEmail({
+        ...base, assunto: `Sua carta está na bancada: pedido ${numero}`, selo: 'Na bancada', titulo: 'O trabalho na sua carta começou',
+        paragrafos: [
+          pre
+            ? 'A sua carta está na bancada para a avaliação: centralização medida, cantos, bordas e superfície sob luz rasante.'
+            : `A sua carta está na bancada. Depois de cada prensa ela descansa cerca de ${PRAZOS.descansoHoras} horas sem ser mexida: é esse descanso que faz o resultado durar.`,
+          ...(prazo ? [`O prazo é de ${prazo}.`] : []),
+          'Você acompanha cada etapa na página do pedido.',
+        ],
+        cta,
+      })
+    } else if (etapa === 'entregue') {
+      await sendServicoClienteEmail({
+        ...base, assunto: `Relatório da bancada: pedido ${numero}`, selo: 'Relatório liberado', titulo: 'O relatório da sua carta está pronto',
+        paragrafos: [
+          'O relatório completo da bancada, com fotos, ficha de condição e laudo, está liberado no pedido.',
+          'Dá para salvar em PDF direto da página: no celular, use Compartilhar e depois Imprimir.',
+        ],
+        cta: { rotulo: 'Ver o relatório', href: `${APP}/servico/${sol.id}/relatorio` },
+      })
+    } else if (etapa === 'atualizacao') {
+      if (!extra || !('texto' in extra) || !extra.texto.trim()) return
+      await sendServicoClienteEmail({
+        ...base, assunto: `Atualização do pedido ${numero}`, selo: servico, titulo: 'Uma atualização sobre o seu pedido',
+        paragrafos: extra.texto.trim().split(/\n{2,}/).map(t => t.trim()).filter(Boolean),
         cta,
       })
     } else if (etapa === 'pronta') {

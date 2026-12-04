@@ -14,7 +14,7 @@ import Link from 'next/link'
 import { supabase } from '@/lib/supabaseClient'
 import {
   STATUS_SERVICO, TRANSICOES_ADMIN, MIDIAS_ADMIN, CAMPOS_LAUDO, SERVICOS, PRECOS, PRAZOS, CORREIOS_VD, taxaValorDeclaradoCents, OBJETIVOS, ROTULO_GRADUADORA, GRADUADORAS,
-  STATUS_RELATORIO, FOTOS_ENTRADA, FOTOS_SAIDA, brl, numeroServico, fmtDataHoraBRT, fmtDataHoraAnoBRT, turnoServico, type FichaCondicao, type SlotFoto, avisoRastreio,
+  STATUS_RELATORIO, FOTOS_ENTRADA, FOTOS_SAIDA, brl, numeroServico, fmtDataHoraBRT, fmtDataHoraAnoBRT, turnoServico, ROTULO_VALOR_DECLARADO, type FichaCondicao, type SlotFoto, avisoRastreio,
 } from '@/lib/servicos'
 import FichaCondicaoForm from '@/components/servicos/admin/FichaCondicao'
 import ChecklistFotos from '@/components/servicos/admin/ChecklistFotos'
@@ -133,7 +133,7 @@ export default function AdminServicoPage({ params }: { params: Promise<{ id: str
 
   const { solicitacao: s, cliente, itens, eventos, midias, procedimentos, pendencias_entrada, pendencias_saida, pagamentos, fila_expresso } = dados
   const objetivo = OBJETIVOS.find(o => o.id === s.objetivo)?.rotulo
-  const vez = turnoServico(s.status)
+  const vez = turnoServico(s.status, s.proposta_aceita_em)
 
   return (
     <div className="sv-adm">
@@ -146,6 +146,9 @@ export default function AdminServicoPage({ params }: { params: Promise<{ id: str
           <p className="ad-muted">
             {SERVICOS.find(x => x.id === s.servico)?.nome} · {itens.length} {itens.length === 1 ? 'carta' : 'cartas'} · prazo {s.prazo === 'expresso' ? 'expresso' : 'padrão'} · pedido em {fmtDataHoraBRT.format(new Date(s.created_at))}
           </p>
+          {s.status === 'aguardando_orcamento' && (
+            <p className={`ad-muted${Date.now() > new Date(s.created_at).getTime() + 48 * 3600e3 ? ' ad-atrasado' : ''}`}>Orçar até {fmtDataHoraBRT.format(new Date(new Date(s.created_at).getTime() + 48 * 3600e3))}</p>
+          )}
           {!!fila_expresso?.length && (
             <p className="ad-aviso"><IconWarning size={14} /> Fila: este cliente tem expresso em andamento ({fila_expresso.map(e => <Link key={e.id} href={`/admin/servicos/${e.id}`}>{numeroServico(e.numero)}</Link>).reduce<React.ReactNode[]>((a, el, i) => (i ? [...a, ', ', el] : [el]), [])}). Este pedido só entra na bancada depois que o expresso for enviado.</p>
           )}
@@ -219,6 +222,12 @@ export default function AdminServicoPage({ params }: { params: Promise<{ id: str
         </div>
 
         <aside className="ad-col">
+          <FalarComCliente
+            status={s.status}
+            ocupado={!!ocupado}
+            enviar={texto => acao({ acao: 'atualizacao', texto }, 'atualizacao', 'Atualização enviada ao cliente por e-mail e no sino.')}
+            lembrar={() => acao({ acao: 'lembrar' }, 'lembrar', 'Lembrete enviado ao cliente.')}
+          />
           <Acoes
             sol={s}
             ocupado={ocupado}
@@ -242,7 +251,7 @@ export default function AdminServicoPage({ params }: { params: Promise<{ id: str
             <dl className="ad-dl">
               <div><dt>Declarado</dt><dd>{reais(s.valor_declarado_cents)}</dd></div>
               <div><dt>Serviço</dt><dd>{reais(s.orcamento_cents)}</dd></div>
-              <div><dt>Valor declarado (Correios)</dt><dd>{reais(s.seguro_cents)}</dd></div>
+              <div><dt>{ROTULO_VALOR_DECLARADO}</dt><dd>{reais(s.seguro_cents)}</dd></div>
               <div><dt>Frete de volta</dt><dd>{reais(s.frete_volta_cents)}</dd></div>
               <div className="ad-total"><dt>Total</dt><dd>{reais(s.total_cents)}</dd></div>
             </dl>
@@ -640,6 +649,41 @@ function Acoes({ sol, ocupado, pendencias, procs, pagamentos, cobrancaEnviada, c
   )
 }
 
+// ── Falar com o cliente ─────────────────────────────────────────────────────
+// Recado livre (e-mail + sino + linha do tempo) e lembrete da etapa em que o
+// pedido espera o cliente. Pedido em standby (#S-0006) usa o recado.
+
+const LEMBRAVEL = ['orcado', 'aceito', 'proposta']
+
+function FalarComCliente({ status, ocupado, enviar, lembrar }: {
+  status: string; ocupado: boolean
+  enviar: (texto: string) => Promise<boolean>; lembrar: () => Promise<boolean>
+}) {
+  const [texto, setTexto] = useState('')
+  const [revisar, setRevisar] = useState(false)
+  useAvisoNaoSalvo(!!texto.trim())
+  if (['cancelado', 'recusado_cliente', 'recusado_bynx', 'entregue'].includes(status)) return null
+  const t = texto.trim()
+  return (
+    <section className="ad-card">
+      <h2>Falar com o cliente</h2>
+      <p className="ad-muted">Vai por e-mail, aparece no sino e no topo do pedido como Recado da Bynx.</p>
+      <textarea className="ad-in" rows={4} maxLength={1500} value={texto} onChange={e => { setTexto(e.target.value); setRevisar(false) }} placeholder="Ex.: a carta está em observação depois da prensa. Aviso assim que tiver novidade." />
+      {revisar && t.length >= 10 && (
+        <div className="ad-previa"><b>O cliente vai ler:</b>{t.split(/\n\s*\n/).map((par, i) => <p key={i}>{par}</p>)}</div>
+      )}
+      <div className="ad-acoes">
+        {!revisar
+          ? <button type="button" className="ad-bt ad-bt-pri" disabled={ocupado || t.length < 10} onClick={() => setRevisar(true)}>Revisar recado</button>
+          : <button type="button" className="ad-bt ad-bt-pri" disabled={ocupado} onClick={async () => { if (await enviar(t)) { setTexto(''); setRevisar(false) } }}>Enviar ao cliente</button>}
+        {LEMBRAVEL.includes(status) && (
+          <button type="button" className="ad-bt" disabled={ocupado} onClick={() => { if (confirm('Reenviar ao cliente o aviso desta etapa?')) lembrar() }}>Lembrar o cliente</button>
+        )}
+      </div>
+    </section>
+  )
+}
+
 // ── Uma carta ───────────────────────────────────────────────────────────────
 
 function CartaAdmin({ idx, pedidoId, item, status, servico, midias, procs, ocupado, subir, enviarFoto, recarregar, salvarLaudo, salvarFicha, salvarProcs }: {
@@ -806,6 +850,9 @@ const CSS = `
 .ad-in{width:100%;min-height:40px;border-radius:9px;border:1px solid var(--bx-border-2);background:var(--bx-bg);color:var(--bx-text);padding:9px 11px;font:inherit;font-size:14px;color-scheme:dark}
 .ad-in:focus{outline:none;border-color:rgba(var(--ac-1-rgb),.7)}
 textarea.ad-in{resize:vertical}
+.ad-previa{margin-top:10px;padding:10px 12px;border-radius:9px;border:1px solid var(--bx-border-2);font-size:13px;display:flex;flex-direction:column;gap:6px}
+.ad-previa p{margin:0;white-space:pre-wrap}
+.ad-atrasado{color:var(--bx-red)}
 .ad-bt{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 14px;border-radius:9px;border:1px solid var(--bx-border-2);background:var(--bx-surface-2);color:var(--bx-text);font:inherit;font-size:13px;font-weight:700;cursor:pointer;text-decoration:none;transition:opacity .15s ease}
 .ad-bt:disabled{opacity:.5;cursor:not-allowed}
 .ad-bt-pri{background:var(--ac-grad);color:var(--bx-brand-ink);border-color:transparent}

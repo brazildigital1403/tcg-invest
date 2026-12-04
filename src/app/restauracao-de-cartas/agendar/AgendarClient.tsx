@@ -38,6 +38,12 @@ interface Foto { file: File; url: string }
 interface CartaForm {
   nome: string
   cardId: string | null
+  /**
+   * Preco de referencia do catalogo da carta escolhida. ★ 04/12/2026: NAO
+   * preenche mais o valor sozinho -- no #S-0006 o catalogo dizia R$ 50 para
+   * uma carta de ~R$ 1.000 e o valor declarado nasce dele. Vira so sugestao.
+   */
+  referencia?: number | null
   fotos: Partial<Record<FotoSlotId, Foto>>
   queixas: string[]
   obs: string
@@ -47,7 +53,7 @@ interface Upload { idx: number; item_id: string; slot: FotoSlotId; path: string;
 interface Envio { id: string; numero: string; uploads: Upload[]; feitos: { item_id: string; slot: FotoSlotId; path: string }[] }
 interface Sugestao { ref: string; label: string; sublabel: string; image: string | null; price: number | null }
 
-const novaCarta = (): CartaForm => ({ nome: '', cardId: null, fotos: {}, queixas: [], obs: '', valor: '' })
+const novaCarta = (): CartaForm => ({ nome: '', cardId: null, referencia: null, fotos: {}, queixas: [], obs: '', valor: '' })
 const MAX_BYTES = 10 * 1024 * 1024
 const TIPOS_OK = ['image/jpeg', 'image/png', 'image/webp']
 
@@ -578,8 +584,7 @@ function CartaBloco({ idx, total, carta, tentou, onChange }: {
   const sugVisiveis = carta.cardId || carta.nome.trim().length < 2 ? [] : sug
 
   function escolher(s: Sugestao) {
-    const p: Partial<CartaForm> = { nome: `${s.label}${s.sublabel ? ` · ${s.sublabel}` : ''}`, cardId: s.ref }
-    if (!carta.valor && s.price) p.valor = brl(s.price)
+    const p: Partial<CartaForm> = { nome: `${s.label}${s.sublabel ? ` · ${s.sublabel}` : ''}`, cardId: s.ref, referencia: s.price || null }
     onChange(p)
     setAberto(false)
   }
@@ -625,7 +630,7 @@ function CartaBloco({ idx, total, carta, tentou, onChange }: {
             id={`ag-nome-${idx}`}
             className={inv(!carta.nome.trim())}
             value={carta.nome}
-            onChange={e => onChange({ nome: e.target.value, cardId: null })}
+            onChange={e => onChange({ nome: e.target.value, cardId: null, referencia: null })}
             onFocus={() => sugVisiveis.length > 0 && setAberto(true)}
             onBlur={() => setTimeout(() => setAberto(false), 150)}
             placeholder="Ex.: Umbreon VMAX"
@@ -671,7 +676,13 @@ function CartaBloco({ idx, total, carta, tentou, onChange }: {
             <b>R$</b>
             <input id={`ag-valor-${idx}`} className={inv(valorNum(carta.valor) <= 0)} value={carta.valor} onChange={e => onChange({ valor: e.target.value.replace(/[^\d.,]/g, '') })} inputMode="decimal" placeholder="0,00" />
           </span>
-          {carta.cardId && <small className="ag-dica">Preenchido com o preço do Mercado Brasileiro. Ajuste se a sua carta vale mais ou menos.</small>}
+          <small className="ag-dica">Quanto a sua carta vale hoje, na condição em que está. É este o valor que você declara nos Correios ao postar, e ele limita a indenização se o pacote se perder.</small>
+          {carta.cardId && carta.referencia ? (
+            <div className="ag-ref">
+              <small>Referência do Mercado Brasileiro: <b>R$ {brl(carta.referencia)}</b>. Confira, porque condição e variante mudam o valor.</small>
+              {!carta.valor && <button type="button" className="ag-ref-bt" onClick={() => onChange({ valor: brl(carta.referencia as number) })}>Usar este valor</button>}
+            </div>
+          ) : null}
         </div>
       </div>
 
@@ -738,6 +749,10 @@ const AG_CSS = `
 .sv-opt-r{grid-column:2;font-weight:700;font-size:14px;font-variant-numeric:tabular-nums}
 .sv-opt-r small{font-weight:400;font-size:11px;color:var(--bx-text-3);margin-left:4px}
 
+.ag-ref{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:6px}
+.ag-ref small{font-size:12.5px;color:var(--bx-text-2);line-height:1.5}
+.ag-ref-bt{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--bx-border-2);background:var(--bx-surface-2);color:var(--bx-text);font:inherit;font-size:13px;font-weight:700;cursor:pointer;transition:background .15s ease}
+.ag-ref-bt:hover{background:var(--bx-surface-3)}
 .ag-stepper{display:grid;grid-template-columns:48px minmax(96px,auto) 48px;align-items:center;border-radius:12px;border:1px solid var(--bx-border-2);background:var(--bx-bg);overflow:hidden}
 .ag-stepper button{height:48px;border:0;background:transparent;color:var(--bx-text);display:grid;place-items:center;cursor:pointer}
 .ag-stepper button:disabled{color:var(--bx-text-faint);cursor:not-allowed}

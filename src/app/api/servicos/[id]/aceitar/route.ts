@@ -30,6 +30,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       if (error) throw new Error(error.message)
       if (!data?.length) return erro(409, 'Este pedido mudou de estado. Atualize a página.')
       await registrarEvento(id, 'recusado_cliente', 'Orçamento recusado pelo cliente')
+      await avisarAdminNoSino(id, 'Orçamento recusado', 'O cliente recusou o orçamento e o pedido foi encerrado.')
       return NextResponse.json({ ok: true, status: 'recusado_cliente' })
     }
 

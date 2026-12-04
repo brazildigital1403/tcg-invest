@@ -28,7 +28,7 @@ import {
 } from '@/lib/servicosServer'
 import {
   TRANSICOES_ADMIN, STATUS_SERVICO, MIDIAS_ADMIN, CAMPOS_LAUDO, RISCOS,
-  validarFicha, lerFaixaNota, lerGraduadora, STATUS_EXPRESSO_EM_ANDAMENTO, brl, lerProporcao,
+  validarFicha, lerFaixaNota, lerGraduadora, STATUS_EXPRESSO_EM_ANDAMENTO, brl, lerProporcao, avisoRastreio, etapaDevida,
 } from '@/lib/servicos'
 import { lerMedicaoFace } from '@/lib/centralizacao/medicao'
 
@@ -209,10 +209,17 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
         if (!sol.pago_em) return erro(409, 'Registre o pagamento antes de enviar a carta de volta')
         const codigo = String(body.rastreio_volta || '').toUpperCase().replace(/[\s.-]/g, '')
         if (!/^[A-Z0-9]{8,30}$/.test(codigo)) return erro(400, 'Informe o código de rastreio da volta')
+        const aviso = avisoRastreio(codigo)
+        if (aviso) return erro(400, aviso)
         extra.rastreio_volta = codigo
         const lacre = String(body.lacre_volta || '').trim().slice(0, 40)
         if (lacre) extra.lacre_volta = lacre
       }
+
+      // Primeira entrada em bancada? (o vaivem bancada/descanso nao repete o e-mail)
+      const { count: jaEmBancada } = para === 'em_bancada'
+        ? await sb.from('servico_eventos').select('id', { count: 'exact', head: true }).eq('solicitacao_id', id).eq('status', 'em_bancada')
+        : { count: 0 }
 
       const { data, error } = await sb.from('servico_solicitacoes').update({ status: para, ...extra })
         .eq('id', id).eq('status', sol.status).select('id')
@@ -241,8 +248,36 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
         nota,
       ].filter(Boolean).join('. ')
       await registrarEvento(id, para, notaFinal || undefined)
-      if (para === 'aceito' || para === 'recebida' || para === 'pronta' || para === 'enviada') await notificarCliente(id, para)
+      if (para === 'aceito' || para === 'recebida' || para === 'pronta' || para === 'enviada' || para === 'entregue' || para === 'descansando') await notificarCliente(id, para)
+      if (para === 'em_bancada' && !jaEmBancada) await notificarCliente(id, 'em_bancada')
+      // Cancelado: o link de pagamento aberto na Stripe nao pode continuar pagavel.
+      if (para === 'cancelado') await expirarCheckoutsAbertos(id)
       return NextResponse.json({ ok: true, status: para })
+    }
+
+    // ── Recado do Du ao cliente (e-mail + sino + linha do tempo) ──────────
+    if (body.acao === 'atualizacao') {
+      const texto = typeof body.texto === 'string' ? body.texto.trim().slice(0, 1500) : ''
+      if (texto.length < 10) return erro(400, 'Escreva a atualização para o cliente')
+      await registrarEvento(id, sol.status, `Atualização para o cliente: ${texto}`)
+      await notificarCliente(id, 'atualizacao', { texto })
+      return NextResponse.json({ ok: true })
+    }
+
+    // ── Lembrar o cliente: reenvia o aviso da etapa em que a vez e dele ────
+    if (body.acao === 'lembrar') {
+      let etapa: 'orcado' | 'aceito' | 'proposta' | 'cobrar_servico' | null = null
+      if (sol.status === 'orcado') etapa = 'orcado'
+      else if (sol.status === 'aceito') etapa = 'aceito'
+      else if (sol.status === 'proposta' && !sol.proposta_aceita_em) etapa = 'proposta'
+      else if (sol.status === 'proposta') {
+        const devida = etapaDevida('proposta', true, await pagamentosDoPedido(id))
+        if (devida?.etapa === 'servico') etapa = 'cobrar_servico'
+      }
+      if (!etapa) return erro(409, 'Não há nada pendente com o cliente nesta etapa')
+      await notificarCliente(id, etapa)
+      await registrarEvento(id, sol.status, 'Lembrete enviado ao cliente')
+      return NextResponse.json({ ok: true })
     }
 
     // ── Pagamento (Pix combinado fora do site) ──────────────────────────────
@@ -640,3 +675,26 @@ async function estornar(id: string, statusAtual: string, body: Record<string, un
   ])
   return NextResponse.json({ ok: true, reembolsado_cents: novoTotal, refund_status: refund.status })
 }
+
+/**
+ * Expira as sessoes de checkout da Stripe ainda nao pagas de um pedido. Sem
+ * isso, um pedido cancelado continuava com o link de cartao valido, e o
+ * webhook confirmaria o pagamento num pedido encerrado (achado do QA, 04/12/2026).
+ * Falha aqui nunca derruba o cancelamento: loga e segue.
+ */
+async function expirarCheckoutsAbertos(solicitacaoId: string) {
+  try {
+    if (!process.env.STRIPE_SECRET_KEY) return
+    const { data } = await sbAdmin().from('servico_pagamentos').select('stripe_checkout_session_id')
+      .eq('solicitacao_id', solicitacaoId).is('pago_em', null).not('stripe_checkout_session_id', 'is', null)
+    if (!data?.length) return
+    const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, { apiVersion: '2025-03-31.basil' as Stripe.StripeConfig['apiVersion'] })
+    for (const r of data) {
+      try {
+        const ss = await stripe.checkout.sessions.retrieve(r.stripe_checkout_session_id as string)
+        if (ss.status === 'open') await stripe.checkout.sessions.expire(ss.id)
+      } catch (e) { console.error('[admin/servicos] expirar checkout', e instanceof Error ? e.message : e) }
+    }
+  } catch (e) { console.error('[admin/servicos] expirar checkouts', e instanceof Error ? e.message : e) }
+}
+

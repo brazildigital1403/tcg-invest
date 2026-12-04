@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
     const sb = sbAdmin()
     const { data: sols, error } = await sb
       .from('servico_solicitacoes')
-      .select('id, numero, user_id, servico, prazo, status, valor_declarado_cents, total_cents, created_at, updated_at')
+      .select('id, numero, user_id, servico, prazo, status, valor_declarado_cents, total_cents, created_at, updated_at, proposta_aceita_em')
       .order('updated_at', { ascending: false })
       .limit(200)
     if (error) throw new Error(error.message)
@@ -27,6 +27,13 @@ export async function GET(req: NextRequest) {
       userIds.length ? sb.from('users').select('id, name, email').in('id', userIds) : Promise.resolve({ data: [] as { id: string; name: string; email: string }[] }),
       ids.length ? sb.from('servico_eventos').select('solicitacao_id').eq('status', 'fotos_completas').in('solicitacao_id', ids) : Promise.resolve({ data: [] as { solicitacao_id: string }[] }),
     ])
+    // Desde quando o pedido esta no status atual: ultimo evento com esse status.
+    const { data: evs } = ids.length
+      ? await sb.from('servico_eventos').select('solicitacao_id, status, created_at').in('solicitacao_id', ids).order('created_at', { ascending: true })
+      : { data: [] as { solicitacao_id: string; status: string; created_at: string }[] }
+    const desde = new Map<string, string>()
+    const statusPor = new Map((sols || []).map(s => [s.id, s.status]))
+    for (const e of evs || []) if (statusPor.get(e.solicitacao_id) === e.status) desde.set(e.solicitacao_id, e.created_at)
 
     const nCartas = new Map<string, number>()
     for (const i of itens || []) nCartas.set(i.solicitacao_id, (nCartas.get(i.solicitacao_id) || 0) + 1)
@@ -38,6 +45,7 @@ export async function GET(req: NextRequest) {
         ...s,
         cartas: nCartas.get(s.id) || 0,
         fotos_completas: comFotos.has(s.id),
+        desde_status: desde.get(s.id) || s.updated_at,
         user_name: userMap.get(s.user_id)?.name || null,
         user_email: userMap.get(s.user_id)?.email || null,
       })),

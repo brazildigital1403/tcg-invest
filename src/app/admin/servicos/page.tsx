@@ -22,6 +22,9 @@ type Linha = {
   updated_at: string
   cartas: number
   fotos_completas: boolean
+  proposta_aceita_em: string | null
+  /** Desde quando esta no status atual (ultimo evento daquele status). */
+  desde_status: string
   user_name: string | null
   user_email: string | null
 }
@@ -40,6 +43,7 @@ export default function AdminServicosPage() {
   const [rows, setRows] = useState<Linha[] | null>(null)
   const [erro, setErro] = useState(false)
   const [seg, setSeg] = useState<Seg>('bynx')
+  const [agora, setAgora] = useState(0)
 
   const load = useCallback(async () => {
     try {
@@ -47,6 +51,7 @@ export default function AdminServicosPage() {
       if (!r.ok) { setErro(true); return }
       const d = await r.json()
       setErro(false)
+      setAgora(Date.now())
       setRows(d.solicitacoes || [])
     } catch { setErro(true) }
   }, [])
@@ -54,17 +59,23 @@ export default function AdminServicosPage() {
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { load() }, [load])
 
-  const visiveis = (rows || []).filter(r => seg === 'tudo' || turnoServico(r.status) === seg)
+  // ★ 04/12/2026: a vez considera a proposta respondida (antes o #S-0006 pago
+  // ficou 4 dias em "Com o cliente"), e "Com a Bynx" vem do mais antigo na
+  // etapa para o mais novo: o que esta parado ha mais tempo aparece primeiro.
+  const turno = (r: Linha) => turnoServico(r.status, r.proposta_aceita_em)
+  const diasNaEtapa = (r: Linha) => agora ? Math.floor((agora - new Date(r.desde_status).getTime()) / 86400000) : 0
+  const visiveis = (rows || []).filter(r => seg === 'tudo' || turno(r) === seg)
+    .sort((a, b) => seg === 'bynx' ? new Date(a.desde_status).getTime() - new Date(b.desde_status).getTime() : 0)
 
   return (
     <div className="as-wrap">
       <style>{CSS}</style>
       <h1 className="as-h1">Serviços de bancada</h1>
-      <p className="as-sub">Pedidos de restauração e pré-grading, do mais recente ao mais antigo. Horários de Brasília.</p>
+      <p className="as-sub">Pedidos de restauração e pré-grading. Em Com a Bynx, o mais parado aparece primeiro. Horários de Brasília.</p>
 
       <div className="as-segs">
         {SEGS.map(s => {
-          const n = rows ? (s.k === 'tudo' ? rows.length : rows.filter(r => turnoServico(r.status) === s.k).length) : null
+          const n = rows ? (s.k === 'tudo' ? rows.length : rows.filter(r => turno(r) === s.k).length) : null
           return (
             <button key={s.k} type="button" className={`as-seg${seg === s.k ? ' as-seg-on' : ''}${s.k === 'bynx' ? ' as-seg-bynx' : ''}`} onClick={() => setSeg(s.k)}>
               {s.l}{n !== null && <b>{n}</b>}
@@ -88,7 +99,8 @@ export default function AdminServicosPage() {
       ) : (
         <div className="as-lista">
           {visiveis.map(r => {
-            const vez = turnoServico(r.status)
+            const vez = turno(r)
+            const dias = diasNaEtapa(r)
             const semFotos = r.status === 'aguardando_orcamento' && !r.fotos_completas
             return (
               <Link key={r.id} href={`/admin/servicos/${r.id}`} className={`as-item${vez === 'bynx' ? ' as-item-bynx' : ''}${vez === 'fim' ? ' as-item-fim' : ''}`}>
@@ -100,6 +112,7 @@ export default function AdminServicosPage() {
                 <div className="as-dir">
                   <span className={`as-pill as-pill-${vez}`}>{vez === 'bynx' && <IconClock size={11} />}{STATUS_SERVICO[r.status] || r.status}</span>
                   {semFotos && <span className="as-aviso"><IconImage size={11} /> fotos incompletas</span>}
+                  {vez !== 'fim' && <small className={vez === 'bynx' && dias >= 3 ? 'as-parado' : ''}>{dias === 0 ? 'nesta etapa desde hoje' : `há ${dias} ${dias === 1 ? 'dia' : 'dias'} nesta etapa`}</small>}
                   <small>{fmtDataHoraBRT.format(new Date(r.updated_at))}</small>
                 </div>
               </Link>
@@ -131,6 +144,7 @@ const CSS = `
 .as-meio span{display:block;font-size:12px;color:var(--bx-text-3);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .as-dir{display:flex;flex-direction:column;align-items:flex-end;gap:4px;text-align:right}
 .as-dir small{font-size:11px;color:var(--bx-text-3);font-variant-numeric:tabular-nums}
+.as-dir small.as-parado{color:var(--bx-red);font-weight:700}
 .as-pill{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:800;padding:4px 9px;border-radius:999px;white-space:nowrap}
 .as-pill-bynx{color:var(--ac-1);background:rgba(var(--ac-1-rgb),.12)}
 .as-pill-cliente{color:var(--bx-blue);background:color-mix(in srgb,var(--bx-blue) 12%,transparent)}

@@ -38,7 +38,7 @@ import {
   registrarEvento as registrarEventoServico, notificarAdmin as notificarAdminServico, ROTULO_ETAPA as ROTULO_ETAPA_SERVICO,
   aposEstorno as aposEstornoServico, type EtapaPagamento as EtapaPagamentoServico,
 } from '@/lib/servicosServer'
-import { numeroServico } from '@/lib/servicos'
+import { numeroServico, turnoServico } from '@/lib/servicos'
 
 // ─── Mapas de descrição (sincronizados com checkout/SCAN_PACKAGES) ──────────
 
@@ -479,6 +479,11 @@ async function tratarPagamentoServico(event: Stripe.Event): Promise<{ status: nu
   }
   if (session.client_reference_id && session.client_reference_id !== linha.id) {
     problemas.push('client_reference_id diferente da etapa.')
+  }
+  // ★ 04/12/2026: pedido ja encerrado (cancelado, recusado, devolvido) com um
+  // link de cartao antigo ainda aberto. Nunca confirmar: o admin decide.
+  if (turnoServico(sol.status) === 'fim' && sol.status !== 'entregue') {
+    problemas.push(`O pedido já está encerrado (${sol.status}): nada foi registrado, provavelmente é preciso estornar o cartão.`)
   }
   if (linha.pago_em) {
     // Ja paga por outro meio (Pix confirmado pelo admin) ou por outra Session:

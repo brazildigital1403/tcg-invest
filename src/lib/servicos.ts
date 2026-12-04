@@ -59,8 +59,15 @@ export function taxaValorDeclaradoCents(valorDeclaradoCents: number): number {
   return Math.round(Math.max(0, valorDeclaradoCents - CORREIOS_VD.coberturaAutomaticaCents) * CORREIOS_VD.pct / 100)
 }
 
-/** Rotulo unico da linha que ocupa a coluna seguro_cents (nome antigo no banco). */
-export const ROTULO_VALOR_DECLARADO = 'Valor declarado nos Correios'
+/**
+ * Rotulo unico da linha que ocupa a coluna seguro_cents (nome antigo no banco).
+ * ★ 04/12/2026: era "Valor declarado nos Correios", que nomeava a TAXA como se
+ * fosse o valor a declarar. No #S-0006 o cliente declarou R$ 100 no balcao
+ * contra R$ 1.000 do orcamento. Taxa e valor agora tem nomes diferentes.
+ */
+export const ROTULO_VALOR_DECLARADO = 'Taxa dos Correios pelo valor declarado'
+/** Frase do valor que o cliente declara na postagem da IDA. */
+export const declareValor = (cents: number) => `Declare R$ ${reaisVd(cents)} nos Correios ao postar`
 
 const reaisVd = (c: number) => (c / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
@@ -98,8 +105,15 @@ export const PRECOS: Precos | null = {
 
 // Definidos pelo Du em 26/09/2026.
 export const PRAZOS = {
-  /** Dias uteis apos a chegada da carta. */
+  /**
+   * Dias uteis de bancada. ★ Decisao do Du (04/12/2026): contam a partir do
+   * PAGAMENTO DO SERVICO (no pre-grading, que paga tudo no aceite, a partir da
+   * chegada), e cada descanso depois da prensa soma cerca de 48 horas.
+   * Toda frase de prazo sai de prazoTexto(): antes havia tres pontos de partida.
+   */
   padraoDiasUteis: 5 as number | null,
+  /** Horas de cada descanso depois da prensa (a carta nao pode ser mexida). */
+  descansoHoras: 48,
   /** Dias uteis entre a chegada e a postagem de volta, no expresso. */
   expressoDiasUteis: 2 as number | null,
   /** Prazo do orcamento depois do envio das fotos. */
@@ -412,9 +426,27 @@ export const TRANSICOES_ADMIN: Record<string, string[]> = {
   enviada: ['entregue'],
 }
 
-/** De quem e a vez: a pergunta que o painel responde primeiro. */
-export function turnoServico(status: string): 'bynx' | 'cliente' | 'fim' {
-  if (['orcado', 'aceito', 'proposta'].includes(status)) return 'cliente'
+/**
+ * Frase unica do prazo de bancada (decisao do Du, 04/12/2026). `pre` = pre-grading,
+ * que paga no aceite e nao tem prensa.
+ */
+export function prazoTexto(servico: string): string | null {
+  const d = PRAZOS.padraoDiasUteis
+  if (!d) return null
+  if (servico === 'pre_grading') return `${d} dias úteis depois que a carta chega`
+  return `${d} dias úteis depois do pagamento do serviço, mais cerca de ${PRAZOS.descansoHoras} horas a cada descanso da carta depois da prensa`
+}
+
+/**
+ * De quem e a vez: a pergunta que o painel responde primeiro.
+ * ★ 04/12/2026: em "proposta" a vez so e do cliente ate ele RESPONDER. Com a
+ * proposta respondida, a vez e da Bynx (conferir valor, cobrar, confirmar o
+ * Pix). Antes olhava so o status, e o #S-0006 pago ficou 4 dias escondido em
+ * "Com o cliente". `propostaAceitaEm` e opcional para quem so tem o status.
+ */
+export function turnoServico(status: string, propostaAceitaEm?: string | null): 'bynx' | 'cliente' | 'fim' {
+  if (status === 'proposta') return propostaAceitaEm ? 'bynx' : 'cliente'
+  if (['orcado', 'aceito'].includes(status)) return 'cliente'
   if (['entregue', 'cancelado', 'recusado_cliente', 'recusado_bynx', 'devolvida_sem_servico'].includes(status)) return 'fim'
   return 'bynx'
 }
@@ -551,7 +583,7 @@ export function rotuloEtapa(servico: string, i: number): string {
  */
 export function fraseAgora(p: {
   status: string; servico: string; rastreio_ida: string | null; proposta_aceita_em: string | null
-}, devida: boolean): string | null {
+}, devida: boolean, extra?: { servicoPago?: boolean; nadaAprovado?: boolean }): string | null {
   const pre = p.servico === 'pre_grading'
   switch (p.status) {
     case 'aguardando_orcamento': return 'Estamos olhando as suas fotos para montar o orçamento.'
@@ -567,13 +599,15 @@ export function fraseAgora(p: {
         : 'Chegou e foi aberta em vídeo. Estamos registrando cada dano antes de montar a proposta de tratamento.'
     case 'proposta':
       if (!p.proposta_aceita_em) return 'A proposta de tratamento está pronta. Decida carta por carta o que tratamos.'
+      if (extra?.nadaAprovado) return 'Você recusou todos os procedimentos. A carta volta sem serviço, pelo frete já pago.'
       if (devida) return 'Recebemos a sua decisão. Falta o pagamento do serviço para a carta ir para a bancada.'
+      if (extra?.servicoPago) return 'Pagamento do serviço confirmado. A carta entra na fila da bancada.'
       return 'Recebemos a sua decisão. A cobrança do serviço chega por e-mail e aparece no pedido.'
     case 'em_bancada':
       if (pre) return 'Estamos medindo a centralização e examinando cantos, bordas e superfície sob luz rasante.'
       if (p.servico === 'completo') return 'Na bancada: primeiro o tratamento à mão, depois a avaliação para graduação.'
       return 'A carta está na bancada, em tratamento à mão.'
-    case 'descansando': return 'A carta está descansando depois da prensa. É esse descanso que faz o resultado durar.'
+    case 'descansando': return `A carta está descansando depois da prensa, cerca de ${PRAZOS.descansoHoras} horas sem poder ser mexida. É esse descanso que faz o resultado durar.`
     case 'pronta':
       if (pre) return 'Avaliação concluída. Estamos preparando a carta para voltar.'
       if (p.servico === 'completo') return 'Tratamento e avaliação concluídos. Estamos preparando a carta para voltar.'
@@ -654,7 +688,7 @@ export const GUIA_EMBALAGEM = [
   'Carta em sleeve e depois em toploader. A fita vai só no toploader, nunca na carta.',
   'Toploader entre dois pedaços de papelão, um de cada lado, presos com fita.',
   'Tudo dentro de um envelope ou caixa que não dobre. Anote o número do pedido por fora.',
-  'Envie com rastreio e valor declarado, e informe o código de rastreio na página do pedido.',
+  'Envie com rastreio e com o valor declarado do orçamento, e informe o código de rastreio na página do pedido.',
 ]
 
 /**

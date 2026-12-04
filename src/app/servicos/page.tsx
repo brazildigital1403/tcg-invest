@@ -63,6 +63,8 @@ type Capa = { oficial: string | null; cliente: string | null; antes: string | nu
 
 type Linha = {
   p: Pedido
+  /** Servico ja pago: a frase "Agora" nao promete mais cobranca (04/12/2026). */
+  servicoPago: boolean
   /** Vai na secao "Sua vez". */
   vez: boolean
   fim: boolean
@@ -209,6 +211,7 @@ export default function ServicosPage() {
       const aceitas = todas.filter(i => i.aceito !== false)
       return {
         p, ...passo,
+        servicoPago: pags.some(l => l.etapa === 'servico' && !!l.pago_em),
         pagoCents: pags.filter(l => l.pago_em).reduce((s, l) => s + l.valor_cents - (l.reembolsado_cents || 0), 0),
         desde: [...evs].reverse().find(e => e.status === p.status)?.created_at || null,
         cartas: aceitas.length ? aceitas : todas,
@@ -446,7 +449,7 @@ function AntesDepois({ antes, depois, nome }: { antes: string; depois: string; n
 }
 
 function Card({ l, capa }: { l: Linha; capa: Capa | null | undefined }) {
-  const { p, vez, fim, cta, ancora, devida, pagoCents, desde, cartas } = l
+  const { p, vez, fim, cta, ancora, devida, pagoCents, desde, cartas, servicoPago } = l
   const href = `/servico/${p.id}`
   const idx = indiceEtapa(p.status)
   const entregue = p.status === 'entregue'
@@ -456,7 +459,7 @@ function Card({ l, capa }: { l: Linha; capa: Capa | null | undefined }) {
   const extras = Math.max(0, cartas.length - 1)
   const rotulo = idx >= 0 ? rotuloEtapa(p.servico, idx) : STATUS_SERVICO[p.status] || p.status
   const pillCls = vez ? ' vez' : (p.status === 'pronta' || entregue) ? ' ok' : ''
-  const agora = fraseAgora(p, !!devida)
+  const agora = fraseAgora(p, !!devida, { servicoPago })
 
   const faixa = p.servico !== 'restauracao' && STATUS_FAIXA.includes(p.status)
     ? cartas.map(c => ({ c, f: lerFaixaNota(c.faixa) })).find(x => x.f) || null

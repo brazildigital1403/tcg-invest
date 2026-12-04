@@ -18,7 +18,7 @@ import { authFetch } from '@/lib/authFetch'
 import {
   STATUS_SERVICO, SERVICOS, termoDoServico, GUIA_EMBALAGEM, avisoRastreio, CAMPOS_LAUDO, brl, numeroServico, fmtDataHoraBRT, turnoServico,
   PILARES, ESCALA, DANOS, TERMO_PROPOSTA_V1, RISCOS, OBJETIVOS, ALERTA_GRADUACAO, SERVICOS_CARTAO_ATIVO, type FichaCondicao,
-  ETAPAS_SERVICO, indiceEtapa, rotuloEtapa, STATUS_RELATORIO_CLIENTE,
+  ETAPAS_SERVICO, indiceEtapa, rotuloEtapa, STATUS_RELATORIO_CLIENTE, fraseAgora, prazoTexto, declareValor, ROTULO_VALOR_DECLARADO,
 } from '@/lib/servicos'
 import { IconCheck, IconClose, IconTruck, IconShield, IconWarning, IconBox, IconWallet, IconArticle } from '@/components/ui/Icons'
 import GaleriaMidias from '@/components/servicos/GaleriaMidias'
@@ -157,6 +157,17 @@ function Pedido({ id }: { id: string }) {
   const etapaAtual = indiceEtapa(s.status)
   const encerrado = turnoServico(s.status) === 'fim' && s.status !== 'entregue'
   const aceitas = itens.filter(i => i.aceito !== false)
+  // Cartao "Agora" (04/12/2026): a pagina ficava muda nas etapas da Bynx.
+  const servicoPago = pagamentos.some(p => p.etapa === 'servico' && !!p.pago_em)
+  const nadaAprovado = procedimentos.length > 0 && !procedimentos.some(p => p.decisao === 'aprovado' || p.decisao === 'pendente')
+  const agora = fraseAgora(s, !!devida, { servicoPago, nadaAprovado })
+  const entradaEtapa = [...eventos].reverse().find(e => e.status === s.status)
+  const ultimoRecado = [...eventos].reverse().find(e => e.nota?.startsWith('Atualização para o cliente: '))
+  const recado = ultimoRecado && (!entradaEtapa || ultimoRecado.created_at >= entradaEtapa.created_at)
+    ? ultimoRecado.nota!.replace('Atualização para o cliente: ', '') : null
+  const prazo = prazoTexto(s.servico)
+  const declarado = aceitas.reduce((t, i) => t + (i.valor_declarado_cents || 0), 0) || s.valor_declarado_cents || 0
+  const whats = (process.env.NEXT_PUBLIC_BYNX_WHATSAPP || '').replace(/\D/g, '')
 
   return (
     <div className="sp">
@@ -189,6 +200,16 @@ function Pedido({ id }: { id: string }) {
 
       <div className="sp-grid">
         <div className="sp-col">
+
+          {agora && !encerrado && s.status !== 'entregue' && (
+            <section className="sp-card sp-agora" aria-live="polite">
+              <span className="sp-agora-k">Agora</span>
+              <p className="sp-agora-t">{agora}</p>
+              {recado && <p className="sp-agora-recado"><b>Recado da Bynx:</b> {recado}</p>}
+              {entradaEtapa && <small className="sp-muted">Nesta etapa desde {fmtDataHoraBRT.format(new Date(entradaEtapa.created_at))}.</small>}
+              {prazo && ['proposta', 'em_bancada', 'descansando', 'recebida'].includes(s.status) && <small className="sp-muted">Prazo de bancada: {prazo}.</small>}
+            </section>
+          )}
 
           {s.status === STATUS_RELATORIO_CLIENTE && (
             <section className="sp-card sp-relatorio" id="relatorio">
@@ -269,7 +290,7 @@ function Pedido({ id }: { id: string }) {
               <h2>Seu orçamento</h2>
               <dl className="sp-dl">
                 <div><dt>Serviço</dt><dd>{reais(s.orcamento_cents)}</dd></div>
-                {s.seguro_cents ? <div><dt>Valor declarado nos Correios</dt><dd>{reais(s.seguro_cents)}</dd></div> : null}
+                {s.seguro_cents ? <div><dt>{ROTULO_VALOR_DECLARADO}</dt><dd>{reais(s.seguro_cents)}</dd></div> : null}
                 {s.frete_volta_cents ? <div><dt>Frete de volta</dt><dd>{reais(s.frete_volta_cents)}</dd></div> : null}
                 <div className="sp-total"><dt>Total</dt><dd>{reais(s.total_cents)}</dd></div>
               </dl>
@@ -286,8 +307,8 @@ function Pedido({ id }: { id: string }) {
                 <span>Li o termo e aprovo o orçamento de {reais(s.total_cents)}.</span>
               </label>
               <div className="sp-acoes">
-                <button type="button" className="sp-bt sp-bt-pri" disabled={!termo || ocupado} onClick={() => postar('aceitar', { termo_aceito: true }, 'Orçamento aprovado. Veja abaixo como enviar a carta.')}>
-                  Aprovar e ver o endereço
+                <button type="button" className="sp-bt sp-bt-pri" disabled={!termo || ocupado} onClick={() => postar('aceitar', { termo_aceito: true }, 'Orçamento aprovado. O endereço de envio aparece depois do pagamento do sinal.')}>
+                  Aprovar orçamento
                 </button>
                 <button type="button" className="sp-bt sp-bt-perigo" disabled={ocupado} onClick={() => confirm('Recusar o orçamento? O pedido será encerrado.') && postar('aceitar', { recusar: true }, 'Orçamento recusado.')}>
                   Recusar orçamento
@@ -344,6 +365,9 @@ function Pedido({ id }: { id: string }) {
                   <span>Envie para</span>
                   <p>{endereco}</p>
                   <small>Escreva &quot;Pedido {numeroServico(s.numero)}&quot; do lado de fora do pacote.</small>
+                  {declarado > 0 && (
+                    <p className="sp-declare"><b>{declareValor(declarado)}.</b> É esse valor que vale se o pacote se perder no caminho: declarar menos limita a indenização dos Correios.</p>
+                  )}
                   <Link href={`/servico/${id}/guia`} className="sp-bt sp-guia-bt">Imprimir o guia de envio, com a etiqueta</Link>
                 </div>
               ) : (
@@ -444,6 +468,13 @@ function Pedido({ id }: { id: string }) {
               ))}
             </ol>
           </section>
+          {whats && (
+            <section className="sp-card sp-ajuda">
+              <h2>Dúvida sobre este pedido?</h2>
+              <p className="sp-muted">Fale com a Bynx pelo WhatsApp. A mensagem já vai com o número do pedido.</p>
+              <a className="sp-bt" href={`https://wa.me/${whats}?text=${encodeURIComponent(`Olá! Tenho uma dúvida sobre o pedido ${numeroServico(s.numero)}.`)}`} target="_blank" rel="noopener">Chamar no WhatsApp</a>
+            </section>
+          )}
           <section className="sp-card sp-garantia">
             <IconBox size={18} />
             <p>Cada etapa com a sua carta deixa registro: vídeo da abertura, fotos na mesma luz na entrada e na saída, e o número de custódia.</p>
@@ -508,6 +539,13 @@ const CSS = `
 .sp-etapas li.agora span{background:var(--ac-grad);color:var(--bx-brand-ink)}
 .sp-grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
 .sp-col{display:grid;gap:16px;min-width:0}
+.sp-agora{border-color:rgba(var(--ac-1-rgb),.35);gap:6px}
+.sp-agora-k{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--ac-1)}
+.sp-agora-t{margin:0;font-size:15px;font-weight:700;line-height:1.5}
+.sp-agora-recado{margin:4px 0 0;padding:10px 12px;border-radius:10px;background:var(--bx-bg);border:1px solid var(--bx-border);font-size:14px;line-height:1.55;white-space:pre-wrap}
+.sp-declare{margin:8px 0 0;font-size:13.5px;line-height:1.5;color:var(--bx-text-2)}
+.sp-declare b{color:var(--bx-text)}
+.sp-ajuda h2{font-size:15px}
 .sp-card{border-radius:14px;border:1px solid var(--bx-border);background:var(--bx-surface);padding:18px;display:grid;gap:12px;min-width:0}
 .sp-card h2{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:800;margin:0}
 .sp-card-acao{border-color:rgba(var(--ac-1-rgb),.4)}

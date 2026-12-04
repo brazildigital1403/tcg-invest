@@ -49,7 +49,10 @@ export async function GET(req: NextRequest) {
     const servicosComABynx = async (): Promise<number> => {
       const { count } = await sb.from('servico_solicitacoes').select('*', { count: 'exact', head: true })
         .in('status', ['aguardando_orcamento', 'recebida', 'em_bancada', 'descansando', 'pronta', 'enviada'])
-      return count || 0
+      // Proposta ja respondida pelo cliente: a vez e da Bynx (04/12/2026).
+      const { count: propostas } = await sb.from('servico_solicitacoes').select('*', { count: 'exact', head: true })
+        .eq('status', 'proposta').not('proposta_aceita_em', 'is', null)
+      return (count || 0) + (propostas || 0)
     }
     // Usuarios: TOTAL da base, nao os novos da semana (Du, 20/10/2026) -- o
     // badge serve para saber quantos usuarios a Bynx tem, sem abrir a tela.
