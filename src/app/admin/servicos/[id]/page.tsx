@@ -623,13 +623,13 @@ function Acoes({ sol, ocupado, pendencias, procs, pagamentos, cobrancaEnviada, c
       {opcoes.includes('enviada') && !sol.pago_em && (
         <p className="ad-aviso"><IconWarning size={14} /> O envio de volta só libera depois do pagamento registrado, no quadro Valores.</p>
       )}
-      {opcoes.includes('enviada') && (
+      {(opcoes.includes('enviada') || opcoes.includes('devolvida_sem_servico')) && (
         <div className="ad-valores">
           <label><span>Rastreio da volta</span><input className="ad-in" value={rastreio} onChange={e => setRastreio(e.target.value)} placeholder="AA123456789BR" /></label>
           <label><span>Lacre</span><input className="ad-in" value={lacre} onChange={e => setLacre(e.target.value)} placeholder="opcional" /></label>
         </div>
       )}
-      {opcoes.includes('enviada') && avisoRastreio(rastreio) && (
+      {(opcoes.includes('enviada') || opcoes.includes('devolvida_sem_servico')) && avisoRastreio(rastreio) && (
         <p className="ad-aviso"><IconWarning size={14} /> {avisoRastreio(rastreio)}</p>
       )}
       <input className="ad-in" value={nota} onChange={e => setNota(e.target.value)} placeholder="Nota para a linha do tempo (opcional)" maxLength={500} />
@@ -641,6 +641,7 @@ function Acoes({ sol, ocupado, pendencias, procs, pagamentos, cobrancaEnviada, c
             className={`ad-bt${PERIGO.includes(para) ? ' ad-bt-perigo' : ' ad-bt-pri'}`}
             disabled={!!ocupado
               || (para === 'enviada' && (!rastreio.trim() || !sol.pago_em))
+              || (para === 'devolvida_sem_servico' && !rastreio.trim())
               || (para === 'em_bancada' && sol.status === 'proposta' && (!sol.proposta_aceita_em || !aprovados))
               || (para === 'em_bancada' && bancadaSemPagamento)
               || (para === 'em_bancada' && sol.status === 'recebida' && pendencias.length > 0)

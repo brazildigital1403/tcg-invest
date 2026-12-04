@@ -204,9 +204,10 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
         if (f.length) return erro(409, `Falta: ${f.join(', ')}`)
       }
 
-      if (para === 'enviada') {
+      if (para === 'enviada' || para === 'devolvida_sem_servico') {
         // Carta so volta depois do Pix registrado (decisao do Du, 26/09/2026).
-        if (!sol.pago_em) return erro(409, 'Registre o pagamento antes de enviar a carta de volta')
+        // Devolvida sem servico tambem viaja: exige rastreio e avisa o cliente.
+        if (para === 'enviada' && !sol.pago_em) return erro(409, 'Registre o pagamento antes de enviar a carta de volta')
         const codigo = String(body.rastreio_volta || '').toUpperCase().replace(/[\s.-]/g, '')
         if (!/^[A-Z0-9]{8,30}$/.test(codigo)) return erro(400, 'Informe o código de rastreio da volta')
         const aviso = avisoRastreio(codigo)
@@ -244,11 +245,12 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
 
       const notaFinal = [
         para === 'aceito' ? 'Aceite registrado pelo admin' : '',
-        para === 'enviada' ? `Rastreio de volta: ${extra.rastreio_volta}` : '',
+        para === 'enviada' || para === 'devolvida_sem_servico' ? `Rastreio de volta: ${extra.rastreio_volta}` : '',
         nota,
       ].filter(Boolean).join('. ')
       await registrarEvento(id, para, notaFinal || undefined)
       if (para === 'aceito' || para === 'recebida' || para === 'pronta' || para === 'enviada' || para === 'entregue' || para === 'descansando') await notificarCliente(id, para)
+      if (para === 'devolvida_sem_servico') await notificarCliente(id, 'enviada')
       if (para === 'em_bancada' && !jaEmBancada) await notificarCliente(id, 'em_bancada')
       // Cancelado: o link de pagamento aberto na Stripe nao pode continuar pagavel.
       if (para === 'cancelado') await expirarCheckoutsAbertos(id)

@@ -94,6 +94,27 @@ function Pedido({ id }: { id: string }) {
   }, [id])
   useEffect(() => { carregar() }, [carregar])
 
+  // Volta para a aba: rele o pedido (o Pix pode ter sido confirmado) e renova
+  // as URLs assinadas das fotos, que vencem em 10 minutos.
+  useEffect(() => {
+    let saiu = 0
+    const ver = () => {
+      if (document.visibilityState === 'hidden') { saiu = Date.now(); return }
+      if (saiu && Date.now() - saiu > 60e3) carregar()
+    }
+    document.addEventListener('visibilitychange', ver)
+    return () => document.removeEventListener('visibilitychange', ver)
+  }, [carregar])
+
+  // Barra de etapas: no celular ela rola de lado; mostra a etapa atual.
+  const statusAtual = dados?.solicitacao?.status
+  useEffect(() => {
+    if (!statusAtual) return
+    const li = document.querySelector<HTMLElement>('.sp-etapas [aria-current="step"]')
+    const ol = li?.parentElement
+    if (li && ol) ol.scrollLeft = li.offsetLeft - (ol.clientWidth - li.offsetWidth) / 2
+  }, [statusAtual])
+
   // Os botoes da /servicos chegam com ancora (#pagar, #orcamento, #cartas...).
   // A secao so existe depois do GET, entao o navegador nao rola sozinho: rola
   // uma vez, quando o pedido aparece.
@@ -161,6 +182,8 @@ function Pedido({ id }: { id: string }) {
   const servicoPago = pagamentos.some(p => p.etapa === 'servico' && !!p.pago_em)
   const nadaAprovado = procedimentos.length > 0 && !procedimentos.some(p => p.decisao === 'aprovado' || p.decisao === 'pendente')
   const agora = fraseAgora(s, !!devida, { servicoPago, nadaAprovado })
+  const ROTULO_PIX: Record<string, string> = { sinal: 'do sinal', servico: 'do serviço', integral: 'do orçamento' }
+  const avisouPix = !!devida && eventos.some(e => e.nota === `Cliente avisou que fez o Pix ${ROTULO_PIX[devida.etapa] || ''}`.trim())
   const entradaEtapa = [...eventos].reverse().find(e => e.status === s.status)
   const ultimoRecado = [...eventos].reverse().find(e => e.nota?.startsWith('Atualização para o cliente: '))
   const recado = ultimoRecado && (!entradaEtapa || ultimoRecado.created_at >= entradaEtapa.created_at)
@@ -185,7 +208,7 @@ function Pedido({ id }: { id: string }) {
             // Entregue e o fim da jornada: a ultima etapa fica verde (concluida), nao laranja (em andamento).
             const feito = i < etapaAtual || (s.status === 'entregue' && i === etapaAtual)
             return (
-              <li key={e.t} className={feito ? `feito${i === etapaAtual ? ' fim' : ''}` : i === etapaAtual ? 'agora' : ''}>
+              <li key={e.t} aria-current={i === etapaAtual ? 'step' : undefined} className={feito ? `feito${i === etapaAtual ? ' fim' : ''}` : i === etapaAtual ? 'agora' : ''}>
                 <span>{feito ? <IconCheck size={12} strokeWidth={2.6} /> : i + 1}</span>{rotuloEtapa(s.servico, i)}
               </li>
             )
@@ -353,7 +376,12 @@ function Pedido({ id }: { id: string }) {
                 </div>
               )}
               </div>
-              <p className="sp-muted">Depois do Pix, a Bynx confirma o pagamento e esta página atualiza sozinha no próximo acesso. Você também recebe um e-mail.</p>
+              {avisouPix
+                ? <p className="sp-aguardando" role="status"><IconCheck size={15} /> Aguardando confirmação da Bynx. Você recebe um e-mail assim que o Pix for conferido.</p>
+                : <>
+                    <button type="button" className="sp-bt" disabled={ocupado} onClick={() => postar('ja-paguei', {}, 'Aviso enviado. A Bynx confere o Pix e confirma por e-mail.')}>Já fiz o Pix</button>
+                    <p className="sp-muted">Pagou por Pix? Toque em Já fiz o Pix para a Bynx conferir mais rápido. O cartão é confirmado sozinho.</p>
+                  </>}
             </section>
           )}
 
@@ -392,6 +420,12 @@ function Pedido({ id }: { id: string }) {
             <section className="sp-card" id="volta">
               <h2><IconTruck size={18} /> Sua carta está a caminho</h2>
               <Rastreio codigo={s.rastreio_volta} />
+              {s.status === 'enviada' && (
+                <button type="button" className="sp-bt sp-bt-pri" disabled={ocupado}
+                  onClick={() => confirm('Confirmar que a carta chegou até você?') && postar('recebi', {}, 'Recebimento confirmado. O relatório completo está liberado.')}>
+                  <IconCheck size={16} /> Recebi a minha carta
+                </button>
+              )}
             </section>
           )}
 
@@ -528,7 +562,7 @@ const CSS = `
 .sp-muted{font-size:14px;line-height:1.55;color:var(--bx-text-2);margin:0}
 .sp-pill{font-size:11.5px;font-weight:800;padding:4px 10px;border-radius:999px;color:var(--ac-1);background:rgba(var(--ac-1-rgb),.12)}
 .sp-pill-fim{color:var(--bx-text-3);background:var(--bx-surface-2)}
-.sp-etapas{list-style:none;margin:0 0 18px;padding:0;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.sp-etapas{position:relative;list-style:none;margin:0 0 18px;padding:0;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
 .sp-etapas::-webkit-scrollbar{display:none}
 .sp-etapas li{flex:1 0 auto;display:flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;border-radius:10px;background:var(--bx-surface);border:1px solid var(--bx-border);font-size:12.5px;font-weight:600;color:var(--bx-text-3);white-space:nowrap}
 .sp-etapas li span{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:800;background:var(--bx-surface-2)}
@@ -633,6 +667,8 @@ const CSS = `
 .sp-metodos{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
 .sp-cartao{align-content:start}
 .sp-cartao .sp-bt{margin-top:4px}
+.sp-aguardando{display:flex;align-items:flex-start;gap:8px;margin:0;padding:12px 14px;border-radius:12px;border:1px solid color-mix(in srgb,var(--bx-green) 40%,transparent);font-size:14px;color:var(--bx-text)}
+.sp-aguardando svg{flex:none;margin-top:2px;color:var(--bx-green)}
 .sp-pix-chave{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .sp-pix-chave code{flex:1 1 180px;min-width:0;padding:10px 12px;border-radius:10px;background:var(--bx-surface-2);font-size:14px;overflow-wrap:anywhere}
 .sp-pags{list-style:none;margin:0;padding:0;display:grid;gap:10px}
