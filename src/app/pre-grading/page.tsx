@@ -264,7 +264,7 @@ function PrecosPreGrading() {
           const prazo = dias
             ? s.id === 'pre_grading'
               ? `${dias} dias úteis após a chegada da carta (até ${PRAZO_PADRAO_ATE_CARTAS} cartas). `
-              : `${dias} dias úteis após a aprovação da proposta de tratamento (até ${PRAZO_PADRAO_ATE_CARTAS} cartas). `
+              : `${dias} dias úteis após o pagamento do serviço, mais cerca de ${PRAZOS.descansoHoras} horas a cada descanso da carta depois da prensa (até ${PRAZO_PADRAO_ATE_CARTAS} cartas). `
             : ''
           return (
             <div key={s.id} className={`sv-plan${s.id === 'pre_grading' ? ' sv-plan-dest' : ''}`}>

@@ -443,7 +443,7 @@ export default function AgendarClient({ servicoInicial, qtdInicial }: { servicoI
             ) : (
               <p className="sv-p ag-dica-topo">{qtd > PRAZO_PADRAO_ATE_CARTAS
                 ? `Com mais de ${PRAZO_PADRAO_ATE_CARTAS} cartas, o prazo vem no orçamento.`
-                : PRAZOS.padraoDiasUteis ? `Prazo de ${PRAZOS.padraoDiasUteis} dias úteis após a sua aprovação da proposta de tratamento.` : 'O prazo vem no orçamento, contado a partir da sua aprovação da proposta de tratamento.'}</p>
+                : PRAZOS.padraoDiasUteis ? `Prazo de ${PRAZOS.padraoDiasUteis} dias úteis após o pagamento do serviço, mais cerca de ${PRAZOS.descansoHoras} horas a cada descanso da carta depois da prensa.` : 'O prazo vem no orçamento, contado a partir do pagamento do serviço.'}</p>
             )}
             {prazo === 'expresso' && (
               <div className={`ag-exp${qtd > EXPRESSO_MAX_CARTAS ? ' ag-exp-erro' : ''}`} role={qtd > EXPRESSO_MAX_CARTAS ? 'alert' : undefined}>
