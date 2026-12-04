@@ -867,6 +867,7 @@ const AG_CSS = `
 .ag-rs{display:flex;align-items:center;gap:8px}
 .ag-rs b{font-size:15px;color:var(--bx-text-2)}
 
+.ag-fld > label.ag-chk{display:grid;justify-content:normal;font-size:14px;font-weight:400;padding:6px 0 0}
 .ag-chk{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;align-items:start;padding:10px 0;font-size:14px;line-height:1.5;color:var(--bx-text-2);cursor:pointer}
 .ag-chk input{width:20px;height:20px;margin:1px 0 0;accent-color:var(--ac-1)}
 .ag-chk-inv span{color:var(--bx-red)}
