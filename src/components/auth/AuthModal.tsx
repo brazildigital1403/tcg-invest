@@ -43,6 +43,7 @@ import {
   isDisposableEmail,
 } from '@/lib/referrals'
 import { senhaChecks, senhaValida } from '@/lib/senha'
+import { contaBloqueada, MSG_COMPRADOR_SUSPENSO } from '@/lib/suspensao'
 
 // ─── Validadores ─────────────────────────────────────────────────────────────
 
@@ -364,7 +365,7 @@ useEffect(() => {
     })
     setReconfirmLoading(false)
     setCaptchaToken(null); setCaptchaResetKey((k) => k + 1)
-    if (error) { setServerError(error.message); return }
+    if (error) { setServerError(contaBloqueada(error) ? MSG_COMPRADOR_SUSPENSO : error.message); return }
     setReconfirmSent(true)
   }
 
@@ -383,7 +384,8 @@ useEffect(() => {
       if (isLogin) {
         const { error } = await supabase.auth.signInWithPassword({ email, password, options: { captchaToken: captchaToken ?? undefined } })
         if (error) {
-          if (error.message.includes('Invalid login')) setServerError('E-mail ou senha incorretos.')
+          if (contaBloqueada(error)) setServerError(MSG_COMPRADOR_SUSPENSO)
+          else if (error.message.includes('Invalid login')) setServerError('E-mail ou senha incorretos.')
           else setServerError(error.message)
           return
         }

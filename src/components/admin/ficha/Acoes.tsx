@@ -330,8 +330,9 @@ function FolhaSuspender({ ficha, fechar, feito }: Base) {
       <label className="adf-rotulo" htmlFor="uf-motivo">Motivo · opcional, fica só no admin</label>
       <textarea id="uf-motivo" className="adf-campo" rows={3} maxLength={500} value={motivo} onChange={e => setMotivo(e.target.value)} />
       <ul className="adf-lista">
-        <li><b>Bloqueia:</b> as áreas logadas do app, comprar e vender pela Bynx, dar lance e abrir recebimentos.</li>
-        <li><b>Não bloqueia ainda:</b> o login, {anuncios === 1 ? 'a exibição do único anúncio no ar' : anuncios ? `a exibição dos ${numero(anuncios)} anúncios no ar` : 'a exibição de anúncios, loja e perfil'}, mensagens e gravação direta no banco.</li>
+        <li><b>Bloqueia:</b> o login, as áreas logadas do app, comprar e vender pela Bynx, dar lance e abrir recebimentos.</li>
+        <li><b>Quem já está logado:</b> o acesso atual vale até vencer, em até 1 hora.</li>
+        <li><b>Não bloqueia ainda:</b> {anuncios === 1 ? 'a exibição do único anúncio no ar' : anuncios ? `a exibição dos ${numero(anuncios)} anúncios no ar` : 'a exibição de anúncios, loja e perfil'}, mensagens e gravação direta no banco.</li>
         <li>A pessoa recebe um e-mail com o canal de contestação, sem o motivo. Reativar também avisa.</li>
       </ul>
       <Erro texto={erro} />
@@ -349,7 +350,7 @@ function FolhaSimples({ ficha, qual, fechar, feito }: Base & { qual: 'reativar' 
 
   type Caso = { titulo: string; rotulo: string; linha: { rotulo: string; de: ReactNode; para: ReactNode }; nota: string; acao: string; valor?: unknown; ok: string; desfazer: { acao: string; valor?: unknown; ok: string } | null }
   const casos: Record<typeof qual, Caso> = {
-    reativar: { titulo: `Reativar a conta de ${quem(ficha)}`, rotulo: 'Reativar conta', linha: { rotulo: 'Conta', de: 'Suspensa', para: 'Ativa' }, nota: 'A pessoa volta a acessar o app, comprar, vender e dar lances. Ela recebe um e-mail avisando.', acao: 'unsuspend', ok: 'Conta reativada.', desfazer: null },
+    reativar: { titulo: `Reativar a conta de ${quem(ficha)}`, rotulo: 'Reativar conta', linha: { rotulo: 'Conta', de: 'Suspensa', para: 'Ativa' }, nota: 'A pessoa volta a entrar, usar o app, comprar, vender e dar lances. Ela recebe um e-mail avisando.', acao: 'unsuspend', ok: 'Conta reativada.', desfazer: null },
     separadores: { titulo: `${liberar ? 'Liberar' : 'Bloquear'} os separadores de ${quem(ficha)}`, rotulo: liberar ? 'Liberar separadores' : 'Tirar cortesia', linha: { rotulo: 'Cortesia', de: liberar ? 'Desligada' : 'Ligada', para: liberar ? 'Ligada' : 'Desligada' }, nota: 'Quem tem plano que já inclui os separadores continua com eles.', acao: 'set_separadores', valor: liberar, ok: liberar ? 'Separadores liberados.' : 'Cortesia dos separadores desligada.', desfazer: { acao: 'set_separadores', valor: !liberar, ok: 'Separadores como antes.' } },
     club: { titulo: marcar ? `Marcar ${quem(ficha)} como Creator` : `Tirar ${quem(ficha)} do Club`, rotulo: marcar ? 'Marcar como Creator' : 'Remover do Club', linha: { rotulo: 'Club', de: marcar ? 'Não é Creator' : `Creator${ficha.club?.origem ? ` · ${ORIGEM_MEMBRO[ficha.club.origem]}` : ''}`, para: marcar ? 'Creator' : 'Fora do Club' }, nota: marcar ? 'A conta passa a aparecer na visão Creators. A mudança fica registrada.' : 'A conta continua na Bynx. A pessoa pode entrar de novo pelo botão do Club. A mudança fica registrada.', acao: marcar ? 'club_marcar' : 'club_remover', valor: undefined, ok: marcar ? 'Marcado como Creator.' : 'Removido do Club.', desfazer: { acao: marcar ? 'club_remover' : 'club_marcar', ok: 'Club como antes.' } },
     email: { titulo: 'Enviar o e-mail de boas-vindas Pro', rotulo: 'Enviar e-mail', linha: { rotulo: 'Envio', de: ficha.ultimo_email_pro ? `último em ${dataHora(ficha.ultimo_email_pro)}` : 'sem registro', para: 'novo envio agora' }, nota: `Vai para ${u.email}. É o mesmo e-mail de quem assina pelo checkout, no texto do ${nomePlano(u)}. Não muda a conta.`, acao: '', valor: undefined, ok: '', desfazer: null },
