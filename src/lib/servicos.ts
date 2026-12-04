@@ -11,6 +11,8 @@
 // (tabelas da F7 + rotas /api/servicos da F8). Desligado, nada sai do navegador.
 // Valor `null` = decisao pendente do Du: a secao que depende dele nao aparece.
 
+import { somarDiasUteis } from './leilao-reclamacao'
+
 export const SERVICOS_PUBLICADO = true
 export const SERVICOS_FORM_ATIVO = true
 // Pagamento por cartao (Stripe Checkout) no /servico/[id]. Ligado em 04/10/2026
@@ -430,6 +432,24 @@ export const TRANSICOES_ADMIN: Record<string, string[]> = {
  * Frase unica do prazo de bancada (decisao do Du, 04/12/2026). `pre` = pre-grading,
  * que paga no aceite e nao tem prensa.
  */
+/**
+ * Previsao de envio de volta (04/12/2026): fim do N-esimo dia util depois do
+ * inicio (pagamento do servico; no pre-grading, a chegada) + 48 h por descanso.
+ * Sem inicio ou sem prazo definido -> null. Uma conta so para cliente e admin.
+ */
+export function previsaoEnvio(inicio: string | null | undefined, descansos: number): Date | null {
+  const d = PRAZOS.padraoDiasUteis
+  if (!inicio || !d) return null
+  const base = somarDiasUteis(inicio, d)
+  return base ? new Date(base.getTime() + descansos * PRAZOS.descansoHoras * 3600e3) : null
+}
+/** De onde o prazo conta: pagamento do servico, ou a chegada no pre-grading. */
+export function inicioDoPrazo(servico: string, pagamentos: { etapa: string; pago_em: string | null }[], eventos: { status: string; created_at: string }[]): string | null {
+  if (servico === 'pre_grading') return eventos.find(e => e.status === 'recebida')?.created_at || null
+  return pagamentos.find(p => p.etapa === 'servico' && p.pago_em)?.pago_em || null
+}
+export const STATUS_COM_PREVISAO = ['recebida', 'proposta', 'em_bancada', 'descansando', 'pronta']
+
 export function prazoTexto(servico: string): string | null {
   const d = PRAZOS.padraoDiasUteis
   if (!d) return null

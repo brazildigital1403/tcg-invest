@@ -5,6 +5,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/admin-auth'
 import { sbAdmin } from '@/lib/servicosServer'
+import { previsaoEnvio, inicioDoPrazo, STATUS_COM_PREVISAO } from '@/lib/servicos'
 
 export const dynamic = 'force-dynamic'
 
@@ -51,6 +52,18 @@ export async function GET(req: NextRequest) {
     const statusPor = new Map((sols || []).map(s => [s.id, s.status]))
     for (const e of evs || []) if (statusPor.get(e.solicitacao_id) === e.status) desde.set(e.solicitacao_id, e.created_at)
 
+    // Previsao de envio: pagamento do servico (ou chegada no pre-grading) + descansos.
+    const { data: pags } = ids.length
+      ? await sb.from('servico_pagamentos').select('solicitacao_id, etapa, pago_em').in('solicitacao_id', ids)
+      : { data: [] as { solicitacao_id: string; etapa: string; pago_em: string | null }[] }
+    const previsao = new Map<string, string>()
+    for (const s of sols || []) {
+      if (!STATUS_COM_PREVISAO.includes(s.status)) continue
+      const meus = (evs || []).filter(e => e.solicitacao_id === s.id)
+      const p = previsaoEnvio(inicioDoPrazo(s.servico, (pags || []).filter(x => x.solicitacao_id === s.id), meus), meus.filter(e => e.status === 'descansando').length)
+      if (p) previsao.set(s.id, p.toISOString())
+    }
+
     const nCartas = new Map<string, number>()
     for (const i of itens || []) nCartas.set(i.solicitacao_id, (nCartas.get(i.solicitacao_id) || 0) + 1)
     const userMap = new Map((users || []).map(u => [u.id, u]))
@@ -62,6 +75,7 @@ export async function GET(req: NextRequest) {
         cartas: nCartas.get(s.id) || 0,
         fotos_completas: comFotos.has(s.id),
         desde_status: desde.get(s.id) || s.updated_at,
+        previsao_envio: previsao.get(s.id) || null,
         user_name: userMap.get(s.user_id)?.name || null,
         user_email: userMap.get(s.user_id)?.email || null,
       })),

@@ -25,6 +25,7 @@ type Linha = {
   proposta_aceita_em: string | null
   /** Desde quando esta no status atual (ultimo evento daquele status). */
   desde_status: string
+  previsao_envio: string | null
   user_name: string | null
   user_email: string | null
 }
@@ -113,6 +114,7 @@ export default function AdminServicosPage() {
                   <span className={`as-pill as-pill-${vez}`}>{vez === 'bynx' && <IconClock size={11} />}{STATUS_SERVICO[r.status] || r.status}</span>
                   {semFotos && <span className="as-aviso"><IconImage size={11} /> fotos incompletas</span>}
                   {vez !== 'fim' && <small className={vez === 'bynx' && dias >= 3 ? 'as-parado' : ''}>{dias === 0 ? 'nesta etapa desde hoje' : `há ${dias} ${dias === 1 ? 'dia' : 'dias'} nesta etapa`}</small>}
+                  {r.previsao_envio && <small className={agora > new Date(r.previsao_envio).getTime() ? 'as-parado' : ''}>{agora > new Date(r.previsao_envio).getTime() ? 'Atrasado: ' : 'Enviar até '}{fmtDataHoraBRT.format(new Date(r.previsao_envio))}</small>}
                   <small>{fmtDataHoraBRT.format(new Date(r.updated_at))}</small>
                 </div>
               </Link>

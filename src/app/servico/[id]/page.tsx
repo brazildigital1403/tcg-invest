@@ -16,7 +16,7 @@ import AppLayout from '@/components/ui/AppLayout'
 import PageHeader, { INICIO } from '@/components/ui/PageHeader'
 import { authFetch } from '@/lib/authFetch'
 import {
-  STATUS_SERVICO, SERVICOS, termoDoServico, GUIA_EMBALAGEM, avisoRastreio, CAMPOS_LAUDO, brl, numeroServico, fmtDataHoraBRT, turnoServico,
+  STATUS_SERVICO, SERVICOS, termoDoServico, GUIA_EMBALAGEM, avisoRastreio, CAMPOS_LAUDO, brl, numeroServico, fmtDataHoraBRT, turnoServico, previsaoEnvio, inicioDoPrazo, STATUS_COM_PREVISAO,
   PILARES, ESCALA, DANOS, TERMO_PROPOSTA_V1, RISCOS, OBJETIVOS, ALERTA_GRADUACAO, SERVICOS_CARTAO_ATIVO, type FichaCondicao,
   ETAPAS_SERVICO, indiceEtapa, rotuloEtapa, STATUS_RELATORIO_CLIENTE, fraseAgora, prazoTexto, declareValor, ROTULO_VALOR_DECLARADO,
 } from '@/lib/servicos'
@@ -183,6 +183,9 @@ function Pedido({ id }: { id: string }) {
   const nadaAprovado = procedimentos.length > 0 && !procedimentos.some(p => p.decisao === 'aprovado' || p.decisao === 'pendente')
   const agora = fraseAgora(s, !!devida, { servicoPago, nadaAprovado })
   const ROTULO_PIX: Record<string, string> = { sinal: 'do sinal', servico: 'do serviço', integral: 'do orçamento' }
+  const previsao = STATUS_COM_PREVISAO.includes(s.status)
+    ? previsaoEnvio(inicioDoPrazo(s.servico, pagamentos, eventos), eventos.filter(e => e.status === 'descansando').length)
+    : null
   const avisouPix = !!devida && eventos.some(e => e.nota === `Cliente avisou que fez o Pix ${ROTULO_PIX[devida.etapa] || ''}`.trim())
   const entradaEtapa = [...eventos].reverse().find(e => e.status === s.status)
   const ultimoRecado = [...eventos].reverse().find(e => e.nota?.startsWith('Atualização para o cliente: '))
@@ -230,7 +233,9 @@ function Pedido({ id }: { id: string }) {
               <p className="sp-agora-t">{agora}</p>
               {recado && <p className="sp-agora-recado"><b>Recado da Bynx:</b> {recado}</p>}
               {entradaEtapa && <small className="sp-muted">Nesta etapa desde {fmtDataHoraBRT.format(new Date(entradaEtapa.created_at))}.</small>}
-              {prazo && ['proposta', 'em_bancada', 'descansando', 'recebida'].includes(s.status) && <small className="sp-muted">Prazo de bancada: {prazo}.</small>}
+              {previsao
+                ? <small className="sp-muted">Previsão de envio: até {fmtDataHoraBRT.format(previsao).split(' ')[0].replace(',', '')}. {prazo && `Prazo de bancada: ${prazo}.`}</small>
+                : prazo && ['proposta', 'em_bancada', 'descansando', 'recebida'].includes(s.status) && <small className="sp-muted">Prazo de bancada: {prazo}.</small>}
             </section>
           )}
 
