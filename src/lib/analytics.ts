@@ -209,6 +209,12 @@ export type BynxEvent =
     }
   | { name: 'user_logged_out'; properties: Record<string, never> }
 
+  // Formulario de servico (/restauracao-de-cartas/agendar), 04/12/2026:
+  // medir onde o pedido se perde antes de redesenhar.
+  | { name: 'servico_form_aberto'; properties: { servico: string; logado: boolean } }
+  | { name: 'servico_primeira_foto'; properties: { servico: string } }
+  | { name: 'servico_enviar_pendencia'; properties: { servico: string; pendencias: number; primeira: string } }
+
   // Previa de centralizacao (/centralizacao)
   | {
       name: 'centralizacao_medida'

@@ -110,10 +110,14 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     // ── Cotar frete de volta (so le; nao grava nada) ─────────────────────
     // Cartas que entram no servico (as decisoes ainda nao salvas vem no corpo).
     if (body.acao === 'cotar_frete') {
-      const { data: full } = await sb.from('servico_solicitacoes').select('user_id, prazo, valor_declarado_cents').eq('id', id).limit(1)
-      const { data: us } = await sb.from('users').select('cep').eq('id', full?.[0]?.user_id).limit(1)
-      const cep = String(us?.[0]?.cep || '').replace(/\D/g, '')
-      if (cep.length !== 8) return erro(409, 'O cliente não tem CEP válido no cadastro. Digite o frete à mão.')
+      const { data: full } = await sb.from('servico_solicitacoes').select('user_id, prazo, valor_declarado_cents, endereco_volta').eq('id', id).limit(1)
+      // CEP do pedido primeiro (informado no formulario desde 04/12/2026), depois o do cadastro.
+      let cep = String((full?.[0]?.endereco_volta as { cep?: string } | null)?.cep || '').replace(/\D/g, '')
+      if (cep.length !== 8) {
+        const { data: us } = await sb.from('users').select('cep').eq('id', full?.[0]?.user_id).limit(1)
+        cep = String(us?.[0]?.cep || '').replace(/\D/g, '')
+      }
+      if (cep.length !== 8) return erro(409, 'O cliente não tem CEP válido no pedido nem no cadastro. Digite o frete à mão.')
       const cartas = Math.max(1, Number(body.cartas) || 1)
       const valor = Number(body.valor_declarado_cents) > 0 ? Number(body.valor_declarado_cents) : full?.[0]?.valor_declarado_cents || 0
       try {

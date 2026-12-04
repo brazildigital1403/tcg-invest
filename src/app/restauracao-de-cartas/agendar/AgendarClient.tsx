@@ -22,6 +22,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '@/lib/supabaseClient'
 import { authFetch } from '@/lib/authFetch'
+import { track } from '@/lib/analytics'
 import { comprimirImagem } from '@/lib/comprimirImagem'
 import { useAuthModal } from '@/components/auth/AuthModalProvider'
 import {
@@ -123,8 +124,26 @@ export default function AgendarClient({ servicoInicial, qtdInicial }: { servicoI
   // Pedido ja criado numa tentativa anterior: a nova tentativa so sobe o que faltou.
   const envioRef = useRef<Envio | null>(null)
 
+  // CEP da volta: vem do cadastro e, marcado, grava de volta nele (04/12/2026:
+  // o #S-0007 chegou sem CEP e o frete do orcamento saiu estimado).
+  const [cep, setCep] = useState('')
+  const [salvarCep, setSalvarCep] = useState(true)
+  const cepOk = soDigitos(cep).length === 8
+
+  // Funil do formulario (PostHog): aberto, primeira foto, Enviar com pendencia.
+  const abertoRef = useRef(false)
+  const primeiraFotoRef = useRef(false)
+
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setLogado(!!data.session))
+    supabase.auth.getSession().then(async ({ data }) => {
+      setLogado(!!data.session)
+      if (!abertoRef.current) { abertoRef.current = true; track({ name: 'servico_form_aberto', properties: { servico: servicoInicial, logado: !!data.session } }) }
+      const uid = data.session?.user.id
+      if (!uid) return
+      const { data: u } = await supabase.from('users').select('cep').eq('id', uid).limit(1)
+      const c = soDigitos(String(u?.[0]?.cep || ''))
+      if (c.length === 8) setCep(c.slice(0, 5) + '-' + c.slice(5))
+    })
     const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setLogado(!!s))
     return () => sub.subscription.unsubscribe()
   }, [])
@@ -145,8 +164,21 @@ export default function AgendarClient({ servicoInicial, qtdInicial }: { servicoI
   }
 
   const atualizar = useCallback((i: number, p: Partial<CartaForm>) => {
+    if (p.fotos && !primeiraFotoRef.current && Object.values(p.fotos).some(Boolean)) {
+      primeiraFotoRef.current = true
+      track({ name: 'servico_primeira_foto', properties: { servico } })
+    }
     setCartas(cs => cs.map((c, j) => (j === i ? { ...c, ...p } : c)))
-  }, [])
+  }, [servico])
+
+  // Foto escolhida e pedido ainda nao enviado: fechar a aba pede confirmacao.
+  const temFoto = cartas.some(c => Object.values(c.fotos).some(Boolean))
+  useEffect(() => {
+    if (!temFoto || numero) return
+    const antes = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', antes)
+    return () => window.removeEventListener('beforeunload', antes)
+  }, [temFoto, numero])
 
   const voltarPara = `/restauracao-de-cartas/agendar?servico=${paramServico(servico)}&qtd=${qtd}`
   const erroW = erroWhats(whats)
@@ -165,11 +197,12 @@ export default function AgendarClient({ servicoInicial, qtdInicial }: { servicoI
       if (!c.fotos.verso) p.push(`Falta o verso${n}`)
       if (valorNum(c.valor) <= 0) p.push(`Falta o valor declarado${n}`)
     })
+    if (!cepOk) p.push('Informe o CEP para a volta da carta')
     if (erroW) p.push('Confira o WhatsApp')
     if (!ciente) p.push('Marque a ciência sobre recusa')
     if (prazo === 'expresso' && qtd > EXPRESSO_MAX_CARTAS) p.push('O expresso é para 1 carta')
     return p
-  }, [logado, cartas, erroW, ciente, objetivo, objetivoOutro, graduadora, prazo, qtd])
+  }, [logado, cartas, erroW, ciente, objetivo, objetivoOutro, graduadora, prazo, qtd, cepOk])
 
   const precoUnit = precoDoServico(servico)
   const totalDeclarado = cartas.reduce((s, c) => s + valorNum(c.valor), 0)
@@ -214,6 +247,7 @@ export default function AgendarClient({ servicoInicial, qtdInicial }: { servicoI
     setErroEnvio('')
     if (!logado) { openSignup({ next: voltarPara }); return }
     if (pendencias.length) {
+      track({ name: 'servico_enviar_pendencia', properties: { servico, pendencias: pendencias.length, primeira: pendencias[0] } })
       document.querySelector('.ag-inv, .ag-chk-inv, .ag-erro')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       return
     }
@@ -239,6 +273,8 @@ export default function AgendarClient({ servicoInicial, qtdInicial }: { servicoI
             objetivo,
             objetivo_outro: objetivo === 'outro' ? objetivoOutro : null,
             graduadora_alvo: objetivo === 'graduacao' ? graduadora : null,
+            cep: soDigitos(cep),
+            salvar_cep: salvarCep,
             cartas: cartas.map(c => ({
               nome: c.nome,
               card_id: c.cardId,
@@ -462,6 +498,27 @@ export default function AgendarClient({ servicoInicial, qtdInicial }: { servicoI
 
             <div className="ag-dois">
               <div className="ag-fld">
+                <label htmlFor="ag-cep">CEP para a volta da carta</label>
+                <input
+                  id="ag-cep"
+                  className={tentou && !cepOk ? 'ag-inv' : ''}
+                  value={cep}
+                  onChange={e => { const d = soDigitos(e.target.value).slice(0, 8); setCep(d.length > 5 ? `${d.slice(0, 5)}-${d.slice(5)}` : d) }}
+                  inputMode="numeric"
+                  autoComplete="postal-code"
+                  placeholder="00000-000"
+                  maxLength={9}
+                  aria-invalid={tentou && !cepOk}
+                />
+                <small className="ag-dica">É com ele que calculamos o frete de volta no orçamento.</small>
+                <label className="ag-chk">
+                  <input type="checkbox" checked={salvarCep} onChange={e => setSalvarCep(e.target.checked)} />
+                  <span>Salvar este CEP no meu cadastro.</span>
+                </label>
+              </div>
+            </div>
+            <div className="ag-dois">
+              <div className="ag-fld">
                 <label htmlFor="ag-whats">WhatsApp <em>opcional</em></label>
                 <input
                   id="ag-whats"
@@ -592,10 +649,11 @@ function CartaBloco({ idx, total, carta, tentou, onChange }: {
   async function aoEscolherFoto(slot: FotoSlotId, arquivo: File | undefined) {
     if (!arquivo) return
     setErroFoto(e => ({ ...e, [slot]: undefined }))
-    if (arquivo.size > MAX_BYTES) { setErroFoto(e => ({ ...e, [slot]: 'Foto acima de 10 MB. Tente uma menor.' })); return }
+    // Comprime antes de checar o limite: foto de celular passa de 10 MB e cabe depois de reduzida.
     setComprimindo(slot)
     const final = await comprimirImagem(arquivo, { maxLado: 1600 })
     setComprimindo(null)
+    if (final.size > MAX_BYTES) { setErroFoto(e => ({ ...e, [slot]: 'Foto acima de 10 MB mesmo depois de reduzida. Tente outra.' })); return }
     if (!TIPOS_OK.includes(final.type)) {
       setErroFoto(e => ({ ...e, [slot]: 'Não conseguimos ler essa foto. Exporte em JPG ou tire um print dela.' }))
       return
@@ -800,6 +858,7 @@ const AG_CSS = `
 .sv-slot-cheio{border-style:solid;border-color:var(--bx-border);padding:0;overflow:hidden;cursor:default}
 .sv-slot-cheio img{width:100%;height:100%;object-fit:cover}
 .ag-tirar{position:absolute;top:4px;right:4px;width:30px;height:30px;display:grid;place-items:center;border-radius:50%;border:0;background:rgba(8,10,15,.78);color:#fff;cursor:pointer}
+.ag-tirar::before{content:'';position:absolute;inset:-7px}
 
 .ag-chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:4px}
 .sv-chip{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--bx-border-2);background:var(--bx-surface);color:var(--bx-text-2);font:inherit;font-size:14px;cursor:pointer;transition:border-color .15s ease,background .15s ease,color .15s ease}

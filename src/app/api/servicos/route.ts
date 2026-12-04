@@ -127,7 +127,15 @@ export async function POST(req: NextRequest) {
       })
     }
 
+    // CEP da volta: obrigatorio desde 04/12/2026 (frete do orcamento sai dele).
+    const cepVolta = String(body.cep || '').replace(/\D/g, '')
+    if (cepVolta.length !== 8) return erro(400, 'Informe o CEP para a volta da carta')
+
     const sb = sbAdmin()
+    if (body.salvar_cep === true) {
+      const { error: eCep } = await sb.from('users').update({ cep: cepVolta }).eq('id', user.id)
+      if (eCep) console.error('[servicos POST] salvar cep', eCep.message)
+    }
 
     const desde = new Date(Date.now() - 24 * 3600_000).toISOString()
     const { count } = await sb
@@ -155,6 +163,7 @@ export async function POST(req: NextRequest) {
         objetivo,
         objetivo_outro: objetivoOutro || null,
         graduadora_alvo: graduadora || null,
+        endereco_volta: { cep: cepVolta },
       })
       .select('id, numero')
       .limit(1)
