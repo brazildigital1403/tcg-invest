@@ -56,7 +56,7 @@ interface Props {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   onNavigate: (card: any, idx: number) => void
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  onAdd: (card: any) => void
+  onAdd?: (card: any) => void
   isMobile: boolean
   tenho?: boolean
   avisoAtivo?: boolean
@@ -196,8 +196,8 @@ export default function CardDetailModal({
                 que lia price_usd_*: o Cardmarket em euro estava gravado ali como dolar. */}
             <PrecoLaFora key={c.id} cardId={c.id} variante={vAtual.key} />
 
-            {/* Suas copias */}
-            <div className="bx-cdm-bloco">
+            {/* Suas copias (sem onAdd o modal e so de consulta, como na trend do Club) */}
+            {onAdd && <div className="bx-cdm-bloco">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 10 }}>
                 <div className="bx-cdm-k">Suas cópias</div>
                 <span style={{ fontSize: 12, fontWeight: 700, color: tenho ? 'var(--bx-green)' : 'var(--bx-text-3)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
@@ -223,7 +223,7 @@ export default function CardDetailModal({
                   </button>
                 )}
               </div>
-            </div>
+            </div>}
 
             {/* Dados de jogo (so nas cartas que tem) */}
             {abilities.map((a, i) => (

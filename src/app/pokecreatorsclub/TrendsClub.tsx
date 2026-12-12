@@ -11,9 +11,10 @@
 // pele continua com o visual da casa. As cores das peles sao excecao aprovada a regra dos tres
 // acentos e nao saem desta secao. Nenhum ativo de terceiros: so cor, forma e DM Sans.
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useMemo } from 'react'
 import { supabase } from '@/lib/supabaseClient'
-import { BUCKET_CAPAS, linkSeguro, redeDoLink, type Trend, type TrendPost } from '@/lib/pcc/trends'
+import CartaModal from './CartaModal'
+import { BUCKET_CAPAS, linkSeguro, redeDoLink, type Trend, type TrendPost, type TrendCarta } from '@/lib/pcc/trends'
 import { Ico } from './amigo-secreto/estilo'
 
 const ANGULOS = [135, 200, 160, 225, 110, 185, 150, 240]
@@ -48,7 +49,11 @@ const Seta = ({ dir }: { dir: 'e' | 'd' }) => (
 
 // Trend Treinadores: as 3 favoritas, pequenas, no pe do card. Sem nome conhecido, carta virada.
 function Top3({ cartas }: { cartas: TrendPost['cartas'] }) {
+  const [aberta, setAberta] = useState<number | null>(null)
+  const comPagina = useMemo(() => (cartas ?? []).filter((c): c is TrendCarta => !!c?.slug && !!c.id), [cartas])
+  const fechar = useCallback(() => setAberta(null), [])
   return (
+    <>
     <ol className="tr-top3" aria-label="Top 3 de treinadores">
       {[0, 1, 2].map(j => {
         const c = cartas?.[j]
@@ -64,12 +69,19 @@ function Top3({ cartas }: { cartas: TrendPost['cartas'] }) {
         return (
           <li key={j} className={c ? undefined : 'v'}>
             {c?.slug
-              ? <a href={`/carta/${c.slug}`} aria-label={`Ver ${c.nome} na Bynx`}>{corpo}</a>
+              ? <a href={`/carta/${c.slug}`} aria-label={`Ver ${c.nome}`} aria-haspopup="dialog"
+                  onClick={e => {
+                    const n = comPagina.indexOf(c)
+                    if (n < 0 || e.metaKey || e.ctrlKey || e.shiftKey) return
+                    e.preventDefault(); setAberta(n)
+                  }}>{corpo}</a>
               : corpo}
           </li>
         )
       })}
     </ol>
+    {aberta !== null && <CartaModal cartas={comPagina} inicio={aberta} onClose={fechar} />}
+    </>
   )
 }
 
