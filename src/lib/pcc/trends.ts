@@ -4,7 +4,7 @@
 // club_trends_lista (leitura publica, so do que esta publicado).
 
 /** Carta favorita do creator (trend Treinadores). */
-export type TrendCarta = { nome: string; imagem: string | null }
+export type TrendCarta = { nome: string; imagem: string | null; slug?: string | null }
 
 export type TrendPost = {
   nome: string

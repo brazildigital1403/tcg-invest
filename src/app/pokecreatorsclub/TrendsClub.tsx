@@ -52,13 +52,20 @@ function Top3({ cartas }: { cartas: TrendPost['cartas'] }) {
     <ol className="tr-top3" aria-label="Top 3 de treinadores">
       {[0, 1, 2].map(j => {
         const c = cartas?.[j]
-        return (
-          <li key={j} className={c ? undefined : 'v'}>
+        const corpo = (
+          <>
             {c?.imagem
               // eslint-disable-next-line @next/next/no-img-element
               ? <img src={c.imagem} alt="" loading="lazy" />
               : <i aria-hidden="true">?</i>}
             <span>{c ? c.nome : 'No vídeo'}</span>
+          </>
+        )
+        return (
+          <li key={j} className={c ? undefined : 'v'}>
+            {c?.slug
+              ? <a href={`/carta/${c.slug}`} aria-label={`Ver ${c.nome} na Bynx`}>{corpo}</a>
+              : corpo}
           </li>
         )
       })}
@@ -305,6 +312,10 @@ const TR_CSS = `
 .tr[data-pele="bola"] .tr-play{background:radial-gradient(circle,#fff 0 24px,#111216 25px);color:#e3350d;border:0;box-shadow:0 8px 24px rgba(0,0,0,.45)}
 .tr[data-pele="bola"] .tr-top3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0;padding:10px 10px 12px;list-style:none}
 .tr-top3 li{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;text-align:center}
+.tr-top3 a{display:flex;flex-direction:column;align-items:center;gap:4px;color:inherit;text-decoration:none;transition:transform .15s ease}
+.tr-top3 a:hover{transform:translateY(-2px)}
+.tr-top3 a:focus-visible{outline:2px solid #fff;outline-offset:2px;border-radius:4px}
+@media (prefers-reduced-motion:reduce){.tr-top3 a{transition:none}.tr-top3 a:hover{transform:none}}
 .tr-top3 img,.tr-top3 i{width:52px;aspect-ratio:63/88;border-radius:4px;object-fit:cover}
 .tr-top3 i{display:grid;place-items:center;font-style:normal;font-weight:800;color:rgba(255,255,255,.55);border:2px solid rgba(255,255,255,.25);background:repeating-linear-gradient(45deg,#1b2233 0 5px,#232c40 5px 10px)}
 .tr-top3 span{font-size:10px;line-height:1.2;color:rgba(255,255,255,.78);overflow-wrap:anywhere}
