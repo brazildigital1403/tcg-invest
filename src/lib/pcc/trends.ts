@@ -3,6 +3,9 @@
 // creator, na ordem combinada. O navegador nunca le as tabelas: tudo vem da funcao
 // club_trends_lista (leitura publica, so do que esta publicado).
 
+/** Carta favorita do creator (trend Treinadores). */
+export type TrendCarta = { nome: string; imagem: string | null }
+
 export type TrendPost = {
   nome: string
   /** Nome da pessoa por tras do perfil, quando e diferente do nome do card. */
@@ -12,6 +15,8 @@ export type TrendPost = {
   link: string
   /** Caminho da capa no bucket club-fotos; sem capa, o card usa a inicial do nome. */
   capa: string | null
+  /** As 3 cartas em ordem; posicao sem nome vem null (a tela mostra a carta virada). */
+  cartas?: (TrendCarta | null)[] | null
 }
 
 export type Trend = {

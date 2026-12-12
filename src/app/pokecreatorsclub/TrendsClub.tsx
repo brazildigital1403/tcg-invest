@@ -18,15 +18,17 @@ import { Ico } from './amigo-secreto/estilo'
 
 const ANGULOS = [135, 200, 160, 225, 110, 185, 150, 240]
 
-type Pele = 'gta' | 'sombria'
+type Pele = 'gta' | 'sombria' | 'bola'
 /** Qual trend veste qual pele. Trend fora da lista fica com o visual da casa. */
 const PELES: Record<string, Pele> = {
   'trend-gta-vi-2026': 'gta',
   'trend-sombria-halloween-2026': 'sombria',
+  'trend-treinadores-2026': 'bola',
 }
 const TEXTO_PELE: Record<Pele, { titulo: [string, string]; numero: string; completa: string; andamento: string; frase: string }> = {
   gta: { titulo: ['Bem-vindo', 'a Leonida'], numero: 'Missão', completa: 'Missão cumprida', andamento: 'Missão em andamento', frase: 'Cada creator do Club entrou na trend com a própria capa.' },
   sombria: { titulo: ['A noite', 'é do Club'], numero: 'Fita', completa: 'Sessão completa', andamento: 'Sessão em andamento', frase: 'Cada creator do Club mostrou a versão sombria dele.' },
+  bola: { titulo: ['Meu top 3', 'de treinadores'], numero: 'Treinador', completa: 'Desafio completo', andamento: 'Desafio em andamento', frase: 'Cada creator do Club mostrou os 3 treinadores que mais ama.' },
 }
 
 const capaUrl = (path: string) => supabase.storage.from(BUCKET_CAPAS).getPublicUrl(path).data.publicUrl
@@ -43,6 +45,26 @@ const Seta = ({ dir }: { dir: 'e' | 'd' }) => (
     <path d={dir === 'e' ? 'M15 6l-6 6 6 6' : 'M9 6l6 6-6 6'} />
   </svg>
 )
+
+// Trend Treinadores: as 3 favoritas, pequenas, no pe do card. Sem nome conhecido, carta virada.
+function Top3({ cartas }: { cartas: TrendPost['cartas'] }) {
+  return (
+    <ol className="tr-top3" aria-label="Top 3 de treinadores">
+      {[0, 1, 2].map(j => {
+        const c = cartas?.[j]
+        return (
+          <li key={j} className={c ? undefined : 'v'}>
+            {c?.imagem
+              // eslint-disable-next-line @next/next/no-img-element
+              ? <img src={c.imagem} alt="" loading="lazy" />
+              : <i aria-hidden="true">?</i>}
+            <span>{c ? c.nome : 'No vídeo'}</span>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
 
 function CardPost({ p, i, pele }: { p: TrendPost; i: number; pele: Pele | null }) {
   const href = linkSeguro(p.link)
@@ -63,7 +85,9 @@ function CardPost({ p, i, pele }: { p: TrendPost; i: number; pele: Pele | null }
       {pele === 'gta' && <span className="tr-top" aria-hidden="true"><i />@{p.nome.toLowerCase().replace(/\s+/g, '')}<em>No ar</em></span>}
       <span className="tr-num">{pele ? `${TEXTO_PELE[pele].numero} ` : ''}{String(i + 1).padStart(2, '0')}</span>
       <span className="tr-tema">{rotulo}</span>
-      <span className="tr-play"><IcoInsta /></span>
+      <span className="tr-play">{pele === 'bola'
+        ? <svg width={22} height={22} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg>
+        : <IcoInsta />}</span>
       <span className="tr-tit"><b>{p.nome}</b>{p.pessoa && <span>{p.pessoa}</span>}</span>
     </>
   )
@@ -72,6 +96,7 @@ function CardPost({ p, i, pele }: { p: TrendPost; i: number; pele: Pele | null }
       {href
         ? <a className="tr-capa" href={href} target="_blank" rel="noopener noreferrer" aria-label={`Ver o ${rotulo.toLowerCase()} de ${p.nome} no ${redeDoLink(href)}`}>{conteudo}</a>
         : <div className="tr-capa">{conteudo}</div>}
+      {pele === 'bola' && <Top3 cartas={p.cartas} />}
     </article>
   )
 }
@@ -264,7 +289,37 @@ const TR_CSS = `
 .tr[data-pele="sombria"] .tr-num{top:10px;left:12px;color:#f3ead7;background:rgba(5,3,8,.7);padding:3px 7px}
 .tr[data-pele="sombria"] .tr-tema{top:10px;right:10px;border-radius:2px;border:0;background:#e8421a;color:#fff;font-weight:800;backdrop-filter:none;-webkit-backdrop-filter:none}
 .tr[data-pele="sombria"] .tr-fim{border:1px dashed var(--pl-linha)}
+/* Pokebola (Treinadores): vermelho em cima, faixa preta presa ao fim do titulo, base clara. Card com o reel inteiro e o top 3 embaixo. */
+.tr-top3{display:none}
+.tr[data-pele="bola"]{--ac-1:#e3350d;--ac-1-rgb:227,53,13;--ac-grad:#14141a;--pl-claro:#fff;--pl-claro-2:rgba(255,255,255,.9);--pl-linha:rgba(20,20,26,.25);--pl-fundo-rgb:255,255,255;--pl-frio:#111216;--pl-frio-rgb:17,18,22;isolation:isolate;background:linear-gradient(180deg,#ee1c25,#c8101a 420px)}
+.tr[data-pele="bola"]::before{content:"";position:absolute;right:-28px;top:-28px;width:104px;height:104px;border-radius:50%;z-index:-1;opacity:.9;background:radial-gradient(circle closest-side,#fff 0 40%,#111216 0 55%,#fff 0 70%,#111216 0 100%,transparent 100%),linear-gradient(transparent 44%,#111216 0 56%,transparent 0)}
+.tr[data-pele="bola"] .tr-faixa{position:relative}
+.tr[data-pele="bola"] .tr-faixa::before,.tr[data-pele="bola"] .tr-faixa::after{content:"";position:absolute;left:-100vw;right:-100vw;z-index:-1}
+.tr[data-pele="bola"] .tr-faixa::before{top:calc(100% + 62px);height:18px;background:#111216}
+.tr[data-pele="bola"] .tr-faixa::after{top:calc(100% + 80px);height:1600px;background:linear-gradient(180deg,#f3f4f6,#dfe2e8 700px)}
+.tr[data-pele="bola"] .as-eye{color:#fff}
+.tr[data-pele="bola"] .tr-chip:not(.on){background:rgba(255,255,255,.86);border-color:transparent;color:#14141a}
+.tr[data-pele="bola"] .tr-chip.on{color:#fff}
+.tr[data-pele="bola"] .tr-card{aspect-ratio:auto;display:flex;flex-direction:column;background:#0d1017;border:4px solid #111216;border-radius:28px 28px 18px 18px;color:#fff;box-shadow:none}
+.tr[data-pele="bola"] .tr-capa{position:relative;inset:auto;aspect-ratio:9/16;border-bottom:6px solid #e3350d}
+.tr[data-pele="bola"] .tr-play{background:radial-gradient(circle,#fff 0 24px,#111216 25px);color:#e3350d;border:0;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.tr[data-pele="bola"] .tr-top3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0;padding:10px 10px 12px;list-style:none}
+.tr-top3 li{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;text-align:center}
+.tr-top3 img,.tr-top3 i{width:52px;aspect-ratio:63/88;border-radius:4px;object-fit:cover}
+.tr-top3 i{display:grid;place-items:center;font-style:normal;font-weight:800;color:rgba(255,255,255,.55);border:2px solid rgba(255,255,255,.25);background:repeating-linear-gradient(45deg,#1b2233 0 5px,#232c40 5px 10px)}
+.tr-top3 span{font-size:10px;line-height:1.2;color:rgba(255,255,255,.78);overflow-wrap:anywhere}
+.tr[data-pele="bola"] .tr-fim{aspect-ratio:auto;background:rgba(255,255,255,.92);border:2px dashed rgba(20,20,26,.3);color:#14141a}
+.tr[data-pele="bola"] .tr-fim .as-eye{color:#c8101a}
+.tr[data-pele="bola"] .tr-fim .as-meta{color:#3f424c}
+.tr[data-pele="bola"] .tr-fim li i{border-color:#6b6f7a}
+.tr[data-pele="bola"] .tr-seg i{background:rgba(20,20,26,.15)}
+.tr[data-pele="bola"] .tr-seg i.on{background:#e3350d}
+.tr[data-pele="bola"] .tr-setas button{background:#fff;border-color:rgba(20,20,26,.2);color:#14141a}
+.tr[data-pele="bola"] .tr-setas button:hover:not(:disabled){background:#eceef2}
+.tr[data-pele="bola"] .tr-chip:focus-visible{outline-color:#fff}
+.tr[data-pele="bola"] .tr-trilho:focus-visible,.tr[data-pele="bola"] .tr-setas button:focus-visible{outline:2px solid #14141a}
 @media (min-width:1024px){
+  .tr[data-pele="bola"]::before{right:60px;top:36px;width:190px;height:190px}
   .tr[data-pele]{margin-top:28px;padding:24px 22px}
   .tr[data-pele="sombria"]{--pl-lua-y:84px}
   .tr[data-pele] .tr-faixa{padding-top:8px}
