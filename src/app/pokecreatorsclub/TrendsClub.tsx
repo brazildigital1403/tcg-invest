@@ -63,7 +63,8 @@ function Top3({ cartas }: { cartas: TrendPost['cartas'] }) {
               // eslint-disable-next-line @next/next/no-img-element
               ? <img src={c.imagem} alt="" loading="lazy" />
               : <i aria-hidden="true">?</i>}
-            <span>{c ? c.nome : 'No vídeo'}</span>
+            {/* o complemento entre parênteses não cabe na coluna; o nome completo fica no modal */}
+            <span>{c ? c.nome.replace(/\s*\([^)]*\)\s*$/, '') : 'No vídeo'}</span>
           </>
         )
         return (
