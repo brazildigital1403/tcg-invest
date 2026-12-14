@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { getServiceSupabase } from '@/lib/supabaseServer'
 import AvisoClient from './AvisoClient'
+import { previaPcc } from '@/lib/pcc/previa'
 
 // Pagina de um aviso do Club (08/11/2026, quadros V03 a V08 e D9). O conteudo
 // vem no navegador, so com sessao. A previa do link no WhatsApp mostra so o
@@ -17,6 +18,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     titulo = data?.titulo ?? null
   }
   return {
+    ...previaPcc(titulo ?? 'Avisos do Club', titulo ? 'Aviso da organização do Poké Creators Club.' : 'Avisos do Poké Creators Club.', `/avisos/${slug}`, 'avisos'),
     title: titulo ? `${titulo} | Avisos do Club` : 'Avisos do Club',
     description: titulo ? 'Aviso da organização do Poké Creators Club.' : 'Avisos do Poké Creators Club.',
     robots: { index: false, follow: false },

@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { createClient } from '@supabase/supabase-js'
 import type { Destaques, ListaFeed } from '@/lib/pcc/feed'
 import FeedClient from './FeedClient'
+import { previaPcc } from '@/lib/pcc/previa'
 
 // Feed do Poke Creators Club (26/11/2026). Decisao do Du: aberto a todos, inclusive ao Google.
 // A primeira pagina de "Recentes" e os destaques (chegaram e escolha da semana) vem renderizados do servidor (pagina so client-side chega vazia
@@ -19,8 +20,7 @@ export const metadata: Metadata = {
   title: titulo,
   description: descricao,
   alternates: { canonical: 'https://bynx.gg/pokecreatorsclub/feed' },
-  openGraph: { title: titulo, description: descricao, url: 'https://bynx.gg/pokecreatorsclub/feed', siteName: 'Bynx', locale: 'pt_BR', type: 'website' },
-  twitter: { card: 'summary_large_image', title: titulo, description: descricao },
+  ...previaPcc(titulo, descricao, '/feed', 'feed'),
 }
 
 async function leituraInicial(): Promise<{ lista: ListaFeed; destaques: Destaques }> {

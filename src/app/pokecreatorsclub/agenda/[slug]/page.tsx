@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { getServiceSupabase } from '@/lib/supabaseServer'
 import { dataPorExtenso, type Evento } from '@/lib/pcc/agenda'
 import EventoClient from './EventoClient'
+import { previaPcc } from '@/lib/pcc/previa'
 
 // Pagina de um evento da Agenda do Club (08/11/2026, quadros E05 a E10 e D6).
 // O conteudo vem no navegador, so com sessao. A previa do link no WhatsApp
@@ -25,6 +26,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params
   const p = await previa(slug)
   return {
+    ...previaPcc(p ? p.titulo : 'Agenda do Club', p ? p.data : 'Agenda do Poké Creators Club.', `/agenda/${slug}`, 'agenda'),
     title: p ? `${p.titulo} | Agenda do Club` : 'Agenda do Club',
     description: p ? p.data : 'Agenda do Poké Creators Club.',
     robots: { index: false, follow: false },

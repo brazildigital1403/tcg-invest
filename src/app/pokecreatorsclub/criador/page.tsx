@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import CriadorClient from './CriadorClient'
+import { previaPcc } from '@/lib/pcc/previa'
 
 // Página pública de um criador do Poké Creators Club (Fase 2, decisão do Du de 21/11/2026: todo
 // membro com conteúdo tem página, sem opt-in). ESTÁTICA: o @ vem em ?u= e o conteúdo é lido no
@@ -13,7 +14,7 @@ export const metadata: Metadata = {
   title: titulo,
   description: descricao,
   robots: { index: false, follow: false },
-  openGraph: { title: titulo, description: descricao, url: 'https://bynx.gg/pokecreatorsclub/criador', siteName: 'Bynx', locale: 'pt_BR', type: 'website' },
+  ...previaPcc(titulo, descricao, '/criador', 'criador'),
 }
 
 export default function CriadorPage() {
