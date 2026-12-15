@@ -141,7 +141,6 @@ function Folha({ dados, remetente }: { dados: Dados; remetente: Remetente }) {
           <div>
             {/* eslint-disable-next-line @next/next/no-img-element -- documento de impressao, como o relatorio */}
             <img className="logo" src="/logo_BYNX.png" alt="Bynx" />
-            <div className="marca-sub">Serviços de bancada</div>
           </div>
           <div className="selo">
             <div className="l">Pedido</div>
@@ -234,7 +233,7 @@ function Folha({ dados, remetente }: { dados: Dados; remetente: Remetente }) {
           </div>
         </div>
 
-        <div className="rod"><b>Bynx · Serviços de bancada</b><span>Dúvidas: responda o e-mail do pedido ou chame no WhatsApp</span><b>bynx.gg</b></div>
+        <div className="rod"><b>Bynx</b><span>Dúvidas: responda o e-mail do pedido ou chame no WhatsApp</span><b>bynx.gg</b></div>
       </div>
     </div>
   )
