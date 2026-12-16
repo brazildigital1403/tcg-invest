@@ -780,7 +780,7 @@ async function fetchDoIlustrador(artista: string | null): Promise<MiniCard[]> {
  * ★ Historico de preco no SERVIDOR (Fase 2b do #490, 09/10/2026). Ate aqui o
  * grafico nascia num useEffect: o HTML que o Google e os modelos de IA leem
  * nao tinha historico nenhum. `get_card_price_history` e lookup por PK em
- * price_snapshots (medido: 7 buffers, 0,2 ms). Um dia de Data Cache, como as
+ * price_snapshots (medido: 7 buffers, 0,2 ms). Sete dias de Data Cache (15/12), como as
  * relacionadas. Lista vazia e resultado VALIDO (carta sem levantamento);
  * falha lanca, e o chamador devolve null fora do cache -- ai o cliente busca
  * sozinho, como sempre fez.
@@ -799,7 +799,7 @@ const historicoEmCache = unstable_cache(
     }))
   },
   ['carta-historico-v1'],
-  { revalidate: 86400 },
+  { revalidate: 604800 },
 )
 
 async function fetchHistorico(id: string): Promise<PontoHistorico[] | null> {

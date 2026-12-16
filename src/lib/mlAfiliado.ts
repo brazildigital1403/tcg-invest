@@ -17,7 +17,7 @@ import { getServiceSupabase } from '@/lib/supabaseServer'
 // edicao aparece em ate 1h, como antes. A vitrine `email` nao e lida por pagina
 // nenhuma, revalida na hora sem risco.
 //
-// O revalidate (3600) e os keyParts NAO mudaram, e o corpo da funcao interna e
+// O revalidate (7 dias, era 1 h) e os keyParts NAO mudaram, e o corpo da funcao interna e
 // o mesmo. A chave do unstable_cache inclui o texto COMPILADO da funcao: se o
 // build gerar texto diferente, o custo e um cache frio unico (uma consulta
 // pequena por combinacao de chaves, tabela de dezenas de linhas).
@@ -49,7 +49,7 @@ const linksAtivos = (chaves: string[]) => unstable_cache(
     return data || []
   },
   ['ml-afiliado-links-v1'],
-  { revalidate: 86400, tags: chaves.map(tagMlAfiliado) },
+  { revalidate: 604800, tags: chaves.map(tagMlAfiliado) },
 )(chaves)
 
 // Resolve um link de afiliado do Mercado Livre pela chave (set_id, 'acessorios', etc.),
@@ -86,7 +86,7 @@ const produtosAtivos = (chaves: string[]) => unstable_cache(
     return data || []
   },
   ['ml-afiliado-produtos-v1'],
-  { revalidate: 86400, tags: chaves.map(tagMlAfiliado) },
+  { revalidate: 604800, tags: chaves.map(tagMlAfiliado) },
 )(chaves)
 
 // Lista de produtos de afiliado por chave (set_id, 'acessorios', etc.), caindo no
