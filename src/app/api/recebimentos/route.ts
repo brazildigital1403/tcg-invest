@@ -131,6 +131,8 @@ export async function GET(req: NextRequest) {
       payouts_enabled: c.payouts,
       details_submitted: c.detalhesEnviados,
       pendencias: c.pendencias,
+      recusas: c.recusas,
+      aceita_comprovante: c.aceitaComprovante,
       disabled_reason: c.disabledReason,
     })
   } catch (err) {

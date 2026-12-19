@@ -7,6 +7,8 @@ import { supabase } from '@/lib/supabaseClient'
 import AppLayout from '@/components/ui/AppLayout'
 import PageHeader, { INICIO } from '@/components/ui/PageHeader'
 import { pctLabel, calcularCheckout, fmtBRL, type PrazoRepasse } from '@/lib/comissao'
+import type { RecusaConnect } from '@/lib/connect-status'
+import PendenciasConnect from '@/components/recebimentos/PendenciasConnect'
 import { IconWallet, IconCheck, IconSearch, IconWarning, IconClock, IconKey, IconLocation, IconShield, IconLoja } from '@/components/ui/Icons'
 
 /**
@@ -49,6 +51,8 @@ interface Info {
   anuncios_no_ar: number
   loja: { id: string; nome: string; tem_conta_propria: boolean } | null
   pendencias: string[]
+  recusas?: RecusaConnect[]
+  aceita_comprovante?: boolean
   disabled_reason?: string | null
 }
 
@@ -270,9 +274,7 @@ function Conteudo() {
                     ? 'A Stripe ainda está conferindo, ou faltou algum dado. Continue de onde parou.'
                     : 'Você começou o cadastro e ainda falta concluir.'}
                 </p>
-                {(info?.pendencias?.length || 0) > 0 && (
-                  <p style={S.pend}>Pendências: {info!.pendencias.length} item(ns) a preencher</p>
-                )}
+                <PendenciasConnect campos={info?.pendencias} recusas={info?.recusas} aceitaComprovante={info?.aceita_comprovante} />
                 <button onClick={ativar} disabled={indo} style={{ ...S.btn, opacity: indo ? 0.6 : 1 }}>
                   {indo ? 'Abrindo…' : 'Continuar cadastro'}
                 </button>
@@ -281,7 +283,12 @@ function Conteudo() {
               <div style={S.centro}>
                 <div style={{ ...S.icone, color: '#f59e0b' }}><IconWarning size={34} strokeWidth={1.2} /></div>
                 <span style={{ ...S.badge, ...S.badgeRestr }}>Conta com pendência</span>
-                <p style={S.txt}>A Stripe pediu informações a mais para liberar os seus recebimentos.</p>
+                <p style={S.txt}>
+                  {info?.recusas?.length
+                    ? 'A Stripe recebeu os seus dados, mas não conseguiu confirmar tudo.'
+                    : 'A Stripe pediu informações a mais para liberar os seus recebimentos.'}
+                </p>
+                <PendenciasConnect campos={info?.pendencias} recusas={info?.recusas} aceitaComprovante={info?.aceita_comprovante} />
                 <button onClick={ativar} disabled={indo} style={{ ...S.btn, opacity: indo ? 0.6 : 1 }}>
                   {indo ? 'Abrindo…' : 'Resolver pendência'}
                 </button>
@@ -427,7 +434,6 @@ const S: Record<string, React.CSSProperties> = {
   sub: { fontSize: 12.5, color: 'var(--bx-text-2)', margin: '0 0 12px', lineHeight: 1.5 },
   txt: { fontSize: 13.5, color: 'var(--bx-text-2)', margin: '0 0 14px', lineHeight: 1.6 },
   mini: { fontSize: 11.5, color: 'var(--bx-text-3)', margin: '10px 0 0', lineHeight: 1.5 },
-  pend: { fontSize: 12.5, color: '#f59e0b', margin: '0 0 12px', fontWeight: 700 },
   ok: { fontSize: 12, color: 'var(--bx-green)', margin: '8px 0 0', fontWeight: 700 },
   badge: {
     display: 'inline-block', fontSize: 11.5, fontWeight: 800, padding: '5px 11px',

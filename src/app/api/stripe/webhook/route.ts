@@ -27,7 +27,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { sendPurchaseConfirmationEmail, sendPaginaLendariaEmail, sendEmailLojaPlanoAlterado, sendReferralEngagedEmail, sendPaymentFailedEmail, sendDisputeAdminEmail, sendMasterSetUnlockedEmail, sendConnectAtivoEmail, sendConnectPendenciaEmail, sendVendaLojistaEmail, sendPedidoCompradorEmail, sendPedidoExpiradoEmail } from '@/lib/email'
 import Stripe from 'stripe'
 import { createClient, SupabaseClient } from '@supabase/supabase-js'
-import { classificarConta } from '@/lib/connect-status'
+import { classificarConta, contarPendencias } from '@/lib/connect-status'
 import { ehColecionador } from '@/lib/naturezaLoja'
 import { registrarVendaParceiro, registrarRenovacaoParceiro, reverterComissaoParceiro } from '@/lib/parceiros'
 import { carimbarConvite } from '@/lib/campanhaConvites'
@@ -2189,7 +2189,7 @@ export async function POST(req: NextRequest) {
                 }
               : {
                   title: 'Falta pouco para vender na Bynx',
-                  message: `A Stripe precisa de mais ${c.pendencias.length} informação(ões) para liberar os seus recebimentos.`,
+                  message: `A Stripe precisa de mais ${contarPendencias(c.pendencias)} informação(ões) para liberar os seus recebimentos.`,
                 }
             try {
               await supabase.from('notifications').insert({
@@ -2210,7 +2210,7 @@ export async function POST(req: NextRequest) {
                   await sendConnectPendenciaEmail({
                     to: pessoa.email,
                     nomeUser: pessoa.name || '',
-                    qtdPendencias: c.pendencias.length,
+                    qtdPendencias: contarPendencias(c.pendencias),
                   })
                 }
               }
@@ -2265,7 +2265,7 @@ export async function POST(req: NextRequest) {
               }
             : {
                 title: 'Falta pouco para vender na Bynx',
-                message: `A Stripe precisa de mais ${c.pendencias.length} informação(ões) para liberar os recebimentos ${daQual} ${loja.nome}.`,
+                message: `A Stripe precisa de mais ${contarPendencias(c.pendencias)} informação(ões) para liberar os recebimentos ${daQual} ${loja.nome}.`,
               }
 
           try {
@@ -2303,7 +2303,7 @@ export async function POST(req: NextRequest) {
                   nomeUser: dono.name || '',
                   nomeLoja: loja.nome,
                   lojaId: loja.id,
-                  qtdPendencias: c.pendencias.length,
+                  qtdPendencias: contarPendencias(c.pendencias),
                   colecionador: ehCol,
                 })
               }

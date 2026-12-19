@@ -45,6 +45,12 @@ import type Stripe from 'stripe'
 
 export type ConnectStatus = 'nao_iniciado' | 'pendente' | 'em_analise' | 'ativo' | 'restrito'
 
+/** Campo que foi PREENCHIDO e a Stripe nao conseguiu confirmar. */
+export interface RecusaConnect {
+  campo: string
+  codigo: string
+}
+
 export interface ContaClassificada {
   status: ConnectStatus
   charges: boolean
@@ -52,7 +58,12 @@ export interface ContaClassificada {
   detalhesEnviados: boolean
   /** Stripe esta conferindo documentos (pending_verification). Nada a fazer. */
   emVerificacao: boolean
+  /** Campos que a Stripe quer, cada um UMA vez. */
   pendencias: string[]
+  /** Os das `pendencias` que ja foram enviados e voltaram recusados. */
+  recusas: RecusaConnect[]
+  /** A Stripe aceita um comprovante de endereco no lugar dos campos recusados. */
+  aceitaComprovante: boolean
   disabledReason: string | null
   /** Pronto pra gravar em lojas.connect_requirements (jsonb). */
   requirements: {
@@ -76,6 +87,19 @@ export function classificarConta(acc: Stripe.Account): ContaClassificada {
   const emVerificacao = disabledReason === 'requirements.pending_verification'
   const recusada = disabledReason?.startsWith('rejected.') ?? false
 
+  // ★ UM CAMPO VENCIDO VEM NAS DUAS LISTAS (19/12/2026, ticket de um vendedor).
+  //   `past_due` e subconjunto de `currently_due`; concatenar contava em dobro e
+  //   o sino dizia "mais 6 informacoes" para quem tinha 3.
+  const pendencias = [...new Set([...currentlyDue, ...pastDue])]
+
+  const recusas: RecusaConnect[] = (req?.errors || [])
+    .filter(e => pendencias.includes(e.requirement))
+    .map(e => ({ campo: e.requirement, codigo: String(e.code) }))
+
+  const aceitaComprovante = (req?.alternatives || []).some(a =>
+    a.alternative_fields_due.some(f => f.endsWith('verification.additional_document'))
+  )
+
   let status: ConnectStatus = 'pendente'
   if (charges && payouts) status = 'ativo'
   else if (!detalhesEnviados) status = 'pendente'
@@ -90,7 +114,9 @@ export function classificarConta(acc: Stripe.Account): ContaClassificada {
     payouts,
     detalhesEnviados,
     emVerificacao,
-    pendencias: [...currentlyDue, ...pastDue],
+    pendencias,
+    recusas,
+    aceitaComprovante,
     disabledReason,
     requirements: {
       currently_due: currentlyDue,
@@ -121,10 +147,11 @@ export function classificarConta(acc: Stripe.Account): ContaClassificada {
  * seria pior — a pessoa veria "faltam 3" e contaria 2.
  */
 
-/** Tira o prefixo do tipo de conta e o indice de socio (`owners.0.`). */
+/** Tira o prefixo do tipo de conta, o indice de socio (`owners.0.`) e o id `person_x.`. */
 function semPrefixo(campo: string): string {
   return campo
     .replace(/^(company|individual|representative|owners|directors|executives)\.\d*\.?/, '')
+    .replace(/^person_[A-Za-z0-9]+\./, '')
     .replace(/^verification\./, 'doc.')
 }
 
@@ -192,4 +219,60 @@ export function rotulosPendencias(campos: string[]): string[] {
     out.push(r)
   }
   return out
+}
+
+/**
+ * Quantos itens a pessoa vai VER na tela. E o numero do sino e do e-mail: se
+ * contassem campos da Stripe, "data de nascimento" valeria 3 (dia, mes e ano).
+ */
+export function contarPendencias(campos: string[]): number {
+  return rotulosPendencias(campos).length
+}
+
+/**
+ * Por que um campo preenchido voltou.
+ *
+ * ★ POR QUE EXISTE (19/12/2026). A tela listava "CEP, Nome, Sobrenome" para
+ * quem ja tinha enviado os tres: a Stripe nao confirmou os dados, e a lista
+ * sozinha parecia dizer que o cadastro nao tinha salvado. O motivo vem em
+ * `requirements.errors`, em ingles; aqui ele vira uma frase com o que conferir.
+ */
+function motivoRecusa({ campo, codigo }: RecusaConnect): string {
+  const base = semPrefixo(campo)
+  const daEmpresa = campo.startsWith('company.')
+
+  if (codigo.startsWith('verification_document_') || base.startsWith('doc.')) {
+    if (/expired|too_old/.test(codigo)) return 'O documento enviado está vencido ou é antigo demais. Envie um mais recente.'
+    if (/name/.test(codigo)) return 'O nome do documento enviado não é igual ao do cadastro.'
+    if (/address/.test(codigo)) return 'O endereço do documento enviado não é igual ao do cadastro.'
+    if (/not_readable|blurry|dark|cropped|greyscale|incomplete|low_quality/.test(codigo)) return 'O documento enviado não está legível. Envie uma imagem nítida, colorida e inteira.'
+    return 'O documento enviado não foi aceito. Envie outro pela tela da Stripe.'
+  }
+  if (base === 'first_name' || base === 'last_name') {
+    return 'O nome não bateu com os registros oficiais. Confira se está completo e igual ao do CPF.'
+  }
+  if (base === 'name') {
+    return 'O nome da empresa não bateu com os registros oficiais. Confira se está igual ao do CNPJ.'
+  }
+  if (base.startsWith('address.')) {
+    return daEmpresa
+      ? 'O endereço da empresa não foi confirmado. Confira se está igual ao do CNPJ.'
+      : 'O endereço não foi confirmado como residencial. Confira se é o endereço onde você mora.'
+  }
+  if (base === 'tax_id') return 'O CNPJ não foi confirmado. Confira o número e o nome da empresa.'
+  if (base === 'id_number') return 'O CPF não foi confirmado. Confira o número, o nome e a data de nascimento.'
+  if (base.startsWith('dob.')) return 'A data de nascimento não foi confirmada. Confira dia, mês e ano.'
+  return `A Stripe não confirmou este dado: ${rotuloPendencia(campo)}.`
+}
+
+/** Separa o que voltou recusado (com o motivo) do que ainda falta preencher. */
+export function resumoPendencias(
+  campos: string[],
+  recusas: RecusaConnect[] = []
+): { motivos: string[]; faltam: string[] } {
+  const recusados = new Set(recusas.map(r => r.campo))
+  return {
+    motivos: [...new Set(recusas.map(motivoRecusa))],
+    faltam: rotulosPendencias(campos.filter(c => !recusados.has(c))),
+  }
 }

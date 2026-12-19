@@ -96,6 +96,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
       frete_modo: loja.frete_modo ?? 'fixo',
       cep: loja.cep ?? null,
       pendencias,
+      recusas: c.recusas,
+      aceita_comprovante: c.aceitaComprovante,
       disabled_reason: c.disabledReason,
     })
   } catch (err) {
